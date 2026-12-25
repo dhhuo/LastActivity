@@ -11,7 +11,7 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 | 目录 | 语言 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.3，可用** | 完整实现：19 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
-| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | **v1.0.3，可用** | 1:1 重写：19 个数据源（含通用应用 MRU 扫描）、14 条告警、egui 图形界面 + CLI、中英双语，单文件 exe（含图标与版本资源） |
+| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | **v1.0.4，可用** | 1:1 重写：19 个数据源（含通用应用 MRU 扫描）、14 条告警、egui 图形界面 + CLI、中英双语，单文件 exe（含图标与版本资源） |
 
 ## 能力概览（两版一致）
 
@@ -61,7 +61,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed `
   --name LastActivity --icon app.ico --version-file version_info.txt run.py
 ```
 
-Rust 版（v1.0.3，单文件、无运行时不依赖）：
+Rust 版（v1.0.4，单文件、无运行时不依赖）：
 
 ```powershell
 cd LastActivityRS

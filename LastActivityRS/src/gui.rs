@@ -179,9 +179,11 @@ impl App {
             out.push(idx);
         }
         self.visible = out;
-        if let Some(sel) = self.selected {
-            if sel >= self.visible.len() {
-                self.selected = None;
+        match self.selected {
+            Some(sel) if sel < self.visible.len() => {}
+            _ => {
+                // 默认选中第一条：进界面就有东西可看，详情面板不会是一片空白
+                self.selected = if self.visible.is_empty() { None } else { Some(0) };
             }
         }
     }
@@ -583,6 +585,86 @@ impl eframe::App for App {
                 }
             });
 
+        // 详情放在右侧常驻显示：以前塞在底部，窗口一矮就被压成一条提示线，看起来像"没有详情"
+        egui::SidePanel::right("detail")
+            .resizable(true)
+            .default_width(340.0)
+            .min_width(260.0)
+            .show(ctx, |ui| {
+                ui.add_space(4.0);
+                match self.current_event() {
+                    None => {
+                        ui.label(egui::RichText::new(t("详情", "Detail")).strong());
+                        ui.add_space(4.0);
+                        ui.weak(t(
+                            "选中一条记录，这里显示它的全部字段与判定依据",
+                            "Select a record to see every field and its evidence here",
+                        ));
+                    }
+                    Some(ev) => {
+                        let pairs = ev.detail_pairs();
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(t("详情", "Detail")).strong());
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui
+                                    .small_button(t("复制", "Copy"))
+                                    .on_hover_text(t("复制本条全部字段", "Copy all fields of this record"))
+                                    .clicked()
+                                {
+                                    let mut buf = String::new();
+                                    for (k, v) in &pairs {
+                                        buf.push_str(&format!("{}: {}\n", i18n::field_label(k), v));
+                                    }
+                                    ui.ctx().copy_text(buf);
+                                }
+                            });
+                        });
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{} · {}",
+                                i18n::source_label(ev.source),
+                                i18n::kind_label(&ev.kind)
+                            ))
+                            .strong(),
+                        );
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{} · {}",
+                                i18n::precision_label(&ev.precision_text()),
+                                ev.time_text()
+                            ))
+                            .weak()
+                            .small(),
+                        );
+                        ui.separator();
+                        egui::ScrollArea::vertical()
+                            .id_salt("detail-scroll")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                egui::Grid::new("detail-grid")
+                                    .num_columns(2)
+                                    .spacing([10.0, 5.0])
+                                    .striped(true)
+                                    .show(ui, |ui| {
+                                        for (key, value) in pairs {
+                                            ui.label(
+                                                egui::RichText::new(i18n::field_label(&key))
+                                                    .weak()
+                                                    .small(),
+                                            );
+                                            ui.label(
+                                                egui::RichText::new(value)
+                                                    .small()
+                                                    .monospace(),
+                                            );
+                                            ui.end_row();
+                                        }
+                                    });
+                            });
+                    }
+                }
+            });
+
         egui::TopBottomPanel::bottom("status").exact_height(24.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 let approx = self.events.iter().filter(|e| e.approx).count();
@@ -621,47 +703,6 @@ impl eframe::App for App {
                 });
             });
         });
-
-        egui::TopBottomPanel::bottom("detail")
-            .resizable(true)
-            .default_height(220.0)
-            .show(ctx, |ui| {
-                ui.add_space(4.0);
-                match self.current_event() {
-                    None => {
-                        ui.weak(t(
-                            "选中一条记录，这里显示它的全部字段与判定依据",
-                            "Select a record to see every field and its evidence here",
-                        ));
-                    }
-                    Some(ev) => {
-                        let pairs = ev.detail_pairs();
-                        let title = format!(
-                            "{} · {}",
-                            i18n::source_label(ev.source),
-                            i18n::kind_label(&ev.kind)
-                        );
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(title).strong());
-                            ui.label(egui::RichText::new(format!("（{}）", i18n::precision_label(&ev.precision_text()))).weak());
-                        });
-                        ui.separator();
-                        egui::ScrollArea::vertical().show(ui, |ui| {
-                            egui::Grid::new("detail-grid")
-                                .num_columns(2)
-                                .spacing([12.0, 4.0])
-                                .striped(true)
-                                .show(ui, |ui| {
-                                    for (key, value) in pairs {
-                                        ui.label(egui::RichText::new(i18n::field_label(&key)).weak());
-                                        ui.label(value);
-                                        ui.end_row();
-                                    }
-                                });
-                        });
-                    }
-                }
-            });
 
         egui::TopBottomPanel::bottom("timeline")
             .resizable(false)
