@@ -24,3 +24,6 @@ rs_programs.json
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# 本地辅助脚本（图标转换、截图取证）
+**/_*.ps1
