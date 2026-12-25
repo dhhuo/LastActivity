@@ -1,0 +1,108 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-exe:
+    name: Windows exe (Python + PyInstaller)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装打包依赖
+        run: python -m pip install --upgrade pip pyinstaller pillow
+
+      - name: 版本号与导入自检
+        working-directory: LastActivity
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          python -c "import lastactivity; print('version', lastactivity.__version__)"
+          python -m lastactivity --version
+
+      - name: 采集冒烟（信息用途，失败不阻断打包）
+        continue-on-error: true
+        working-directory: LastActivity
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python -m lastactivity --report --no-stdout --limit 3
+
+      - name: 打包单文件 exe
+        working-directory: LastActivity
+        run: >
+          python -m PyInstaller --noconfirm --clean --onefile --windowed
+          --name LastActivity --icon app.ico --version-file version_info.txt run.py
+
+      - name: 产出信息与校验和
+        working-directory: LastActivity
+        shell: pwsh
+        run: |
+          $exe = Get-Item dist\LastActivity.exe
+          $ver = $exe.VersionInfo.FileVersion
+          "exe = $($exe.Length) bytes, FileVersion = $ver"
+          "版本: $ver" | Out-File -Encoding utf8 dist\BUILD_NOTES.txt
+          "提交: $env:GITHUB_SHA" | Out-File -Append -Encoding utf8 dist\BUILD_NOTES.txt
+          "Runner: $env:ImageOS" | Out-File -Append -Encoding utf8 dist\BUILD_NOTES.txt
+          (Get-FileHash dist\LastActivity.exe -Algorithm SHA256).Hash.ToLower() +
+            "  LastActivity.exe" | Out-File -Encoding ascii dist\LastActivity.exe.sha256
+          Get-Content dist\LastActivity.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LastActivity-exe
+          path: |
+            LastActivity/dist/LastActivity.exe
+            LastActivity/dist/LastActivity.exe.sha256
+            LastActivity/dist/BUILD_NOTES.txt
+          if-no-files-found: error
+
+      - name: 打 tag 时发 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            LastActivity/dist/LastActivity.exe
+            LastActivity/dist/LastActivity.exe.sha256
+          generate_release_notes: true
+
+  rust-cli:
+    name: Rust CLI (cargo build --release)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: LastActivityRS
+
+      - name: 编译
+        working-directory: LastActivityRS
+        run: cargo build --release --locked
+
+      - name: 自检（列数据源）
+        working-directory: LastActivityRS
+        run: .\target\release\LastActivityRS.exe --list-sources
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LastActivityRS-exe
+          path: LastActivityRS/target/release/LastActivityRS.exe
+          if-no-files-found: error

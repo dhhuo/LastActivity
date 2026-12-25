@@ -1,5 +1,7 @@
 # LastActivity · 本机活动汇总
 
+[![build](https://github.com/dhhuo/LastActivity/actions/workflows/build.yml/badge.svg)](https://github.com/dhhuo/LastActivity/actions/workflows/build.yml)
+
 Windows 本机活动取证与汇总工具，把散落在注册表、文件系统、SQLite 库和事件日志里的"这台机器上发生过什么"收拢成一条可排序、可下钻、可导出的时间线。
 
 > 版权所有 © 2026 墨云 · 作者：墨云
@@ -18,6 +20,25 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 - **逐条时间精度标注**：每条记录都注明时间是"精确到秒""近似（注册表键最后写入）""近似（跳转列表容器最后写入）"还是"仅日期"，不把不可靠的时间伪装成精确时间。
 - **界面**：来源树 + 六列表格 + 字段级详情面板 + 可下钻的时间轴直方图 + 深色模式 + 中英双语切换。
 - **导出**：CSV / JSON，以及可直接读的文本报告；命令行支持 `--days / --source / --kind / --view / --grep / --lang` 等过滤。
+
+## 在 GitHub 上编译（无需本地环境）
+
+`.github/workflows/build.yml` 会在 GitHub Actions 的 `windows-latest` 上自动跑两条流水线：
+
+| 任务 | 内容 | 产物 |
+| --- | --- | --- |
+| `windows-exe` | 装 Python 3.12 + PyInstaller，做版本自检与采集冒烟，再打包单文件 exe | `LastActivity-exe`：`LastActivity.exe` + `.sha256` 校验和 + 构建说明 |
+| `rust-cli` | 用 stable Rust 编译重写工程，并跑 `--list-sources` 自检 | `LastActivityRS-exe` |
+
+触发方式：往 `main` 推提交、提 PR、手动 `Run workflow`，都会产出可下载的 Artifact。
+打一个 `v*` 标签（如 `v0.9.2`）则会额外建 Release 并把 exe 与校验和挂上去：
+
+```powershell
+git tag v0.9.2
+git push origin v0.9.2
+```
+
+产物在仓库 **Actions → 对应运行 → Artifacts** 下载，不需要自己配 Windows 打包机。
 
 ## 快速开始
 
