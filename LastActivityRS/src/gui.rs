@@ -590,6 +590,7 @@ impl eframe::App for App {
             .resizable(true)
             .default_width(340.0)
             .min_width(260.0)
+            .max_width(430.0)
             .show(ctx, |ui| {
                 ui.add_space(4.0);
                 match self.current_event() {
@@ -637,29 +638,27 @@ impl eframe::App for App {
                             .small(),
                         );
                         ui.separator();
+                        let wrap_w = (ui.available_width() - 8.0).max(180.0);
                         egui::ScrollArea::vertical()
                             .id_salt("detail-scroll")
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                egui::Grid::new("detail-grid")
-                                    .num_columns(2)
-                                    .spacing([10.0, 5.0])
-                                    .striped(true)
-                                    .show(ui, |ui| {
-                                        for (key, value) in pairs {
-                                            ui.label(
-                                                egui::RichText::new(i18n::field_label(&key))
-                                                    .weak()
-                                                    .small(),
-                                            );
-                                            ui.label(
-                                                egui::RichText::new(value)
-                                                    .small()
-                                                    .monospace(),
-                                            );
-                                            ui.end_row();
-                                        }
-                                    });
+                                ui.set_max_width(wrap_w);
+                                for (key, value) in pairs {
+                                    ui.label(
+                                        egui::RichText::new(i18n::field_label(&key))
+                                            .weak()
+                                            .small(),
+                                    );
+                                    // 长路径必须换行，否则会把整个侧栏撑宽、把表格挤成三列
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(value).small().monospace(),
+                                        )
+                                        .wrap(),
+                                    );
+                                    ui.add_space(4.0);
+                                }
                             });
                     }
                 }
@@ -789,7 +788,6 @@ impl eframe::App for App {
                 t("类型", "Kind"),
                 t("主体", "Subject"),
                 t("路径 / 目标", "Path / target"),
-                t("详情", "Detail"),
             ];
             let rows = self.visible.len();
             let mut clicked: Option<usize> = None;
@@ -797,12 +795,11 @@ impl eframe::App for App {
                 .striped(true)
                 .resizable(true)
                 .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-                .column(Column::initial(150.0).at_least(130.0))
-                .column(Column::initial(78.0).at_least(64.0))
-                .column(Column::initial(104.0).at_least(80.0))
-                .column(Column::initial(230.0).at_least(120.0))
+                .column(Column::initial(140.0).at_least(120.0))
+                .column(Column::initial(72.0).at_least(60.0))
+                .column(Column::initial(92.0).at_least(72.0))
+                .column(Column::initial(190.0).at_least(110.0))
                 .column(Column::remainder().at_least(200.0))
-                .column(Column::initial(300.0).at_least(140.0))
                 .header(22.0, |mut head| {
                     for title in header {
                         head.col(|ui| {
@@ -827,7 +824,6 @@ impl eframe::App for App {
                             i18n::kind_label(&ev.kind),
                             ev.name.clone(),
                             ev.target.clone(),
-                            ev.detail.clone(),
                         ];
                         for (i, text) in cells.into_iter().enumerate() {
                             row.col(|ui| {
@@ -842,7 +838,15 @@ impl eframe::App for App {
                                 } else {
                                     egui::RichText::new(text)
                                 };
-                                ui.add(egui::Label::new(rich).truncate());
+                                let resp = ui.add(
+                                    egui::Label::new(rich)
+                                        .truncate()
+                                        .sense(egui::Sense::click()),
+                                );
+                                // 每个单元格自己吃点击：之前只靠整行 response，点在文字上没反应
+                                if resp.clicked() {
+                                    clicked = Some(idx);
+                                }
                             });
                         }
                         if row.response().clicked() {
