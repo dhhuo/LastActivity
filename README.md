@@ -8,10 +8,10 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 
 | 目录 | 语言 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.1，可用** | 完整实现：18 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
+| [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.2，可用** | 完整实现：18 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
 | [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | 进行中 | 1:1 重写工程，已完成 CLI 内核与 5/18 个采集器，正在补齐剩余数据源与界面 |
 
-## 能力概览（Python v0.9.1）
+## 能力概览（Python v0.9.2）
 
 - **18 个数据源**：UserAssist、最近文档、资源管理器 MRU、跳转列表、浏览器历史（Chrome / Edge / Firefox，含无痕会话入库残留）、下载目录、回收站、ShellBags、活动时间线（ActivitiesCache）、事件日志、计划任务、已安装程序、驱动安装、系统维护、USB 存储设备、Prefetch、BAM、PowerShell 脚本历史。
 - **14 条告警规则**：无痕浏览、深夜活动、U 盘接入、驱动安装、软件卸载、可疑脚本等，按高危 / 注意 / 提示分级。
