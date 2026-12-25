@@ -33,14 +33,15 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 | `rust-cli` | 用 stable Rust 编译重写工程（含 egui 界面与图标资源），并跑 `--list-sources` 自检 | `LastActivityRS-exe` |
 
 触发方式：往 `main` 推提交、提 PR、手动 `Run workflow`，都会产出可下载的 Artifact。
-打一个 `v*` 标签（如 `v0.9.2`）则会额外建 Release 并把 exe 与校验和挂上去：
+打一个 `v*` 标签（如 `v1.0.0`）则会额外建 Release，把**两个** exe 和各自的 `.sha256` 挂上去：
 
 ```powershell
-git tag v0.9.2
-git push origin v0.9.2
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
-产物在仓库 **Actions → 对应运行 → Artifacts** 下载，不需要自己配 Windows 打包机。
+Release 附件：`LastActivity.exe`（Python 版）、`LastActivityRS.exe`（Rust 全功能版）。
+日常构建产物在 **Actions → 对应运行 → Artifacts** 下载，不需要自己配 Windows 打包机。
 
 ## 快速开始
 

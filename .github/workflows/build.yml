@@ -101,8 +101,37 @@ jobs:
         working-directory: LastActivityRS
         run: .\target\release\LastActivityRS.exe --list-sources
 
+      - name: 产出信息与校验和
+        working-directory: LastActivityRS
+        shell: pwsh
+        run: |
+          $exe = Get-Item target\release\LastActivityRS.exe
+          $ver = $exe.VersionInfo.FileVersion
+          "exe = $($exe.Length) bytes, FileVersion = $ver, Copyright = $($exe.VersionInfo.LegalCopyright)"
+          $lines = @(
+            "版本: $ver"
+            "版权: $($exe.VersionInfo.LegalCopyright)"
+            "提交: $env:GITHUB_SHA"
+            "Runner: $env:ImageOS"
+          )
+          $lines | Out-File -Encoding utf8 target\release\BUILD_NOTES.txt
+          (Get-FileHash target\release\LastActivityRS.exe -Algorithm SHA256).Hash.ToLower() +
+            "  LastActivityRS.exe" | Out-File -Encoding ascii target\release\LastActivityRS.exe.sha256
+          Get-Content target\release\LastActivityRS.exe.sha256
+
       - uses: actions/upload-artifact@v4
         with:
           name: LastActivityRS-exe
-          path: LastActivityRS/target/release/LastActivityRS.exe
+          path: |
+            LastActivityRS/target/release/LastActivityRS.exe
+            LastActivityRS/target/release/LastActivityRS.exe.sha256
+            LastActivityRS/target/release/BUILD_NOTES.txt
           if-no-files-found: error
+
+      - name: 打 tag 时发 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            LastActivityRS/target/release/LastActivityRS.exe
+            LastActivityRS/target/release/LastActivityRS.exe.sha256
