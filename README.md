@@ -11,7 +11,7 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 | 目录 | 语言 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.2，可用** | 完整实现：18 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
-| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | **v1.0.0，可用** | 1:1 重写：18 个数据源、14 条告警、egui 图形界面 + CLI、中英双语，单文件 exe（含图标与版本资源） |
+| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | **v1.0.1，可用** | 1:1 重写：18 个数据源、14 条告警、egui 图形界面 + CLI、中英双语，单文件 exe（含图标与版本资源） |
 
 ## 能力概览（两版一致）
 
@@ -33,11 +33,11 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 | `rust-cli` | 用 stable Rust 编译重写工程（含 egui 界面与图标资源），并跑 `--list-sources` 自检 | `LastActivityRS-exe` |
 
 触发方式：往 `main` 推提交、提 PR、手动 `Run workflow`，都会产出可下载的 Artifact。
-打一个 `v*` 标签（如 `v1.0.0`）则会额外建 Release，把**两个** exe 和各自的 `.sha256` 挂上去：
+打一个 `v*` 标签（如 `v1.0.1`）则会额外建 Release，把**两个** exe 和各自的 `.sha256` 挂上去：
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 Release 附件：`LastActivity.exe`（Python 版）、`LastActivityRS.exe`（Rust 全功能版）。
@@ -61,7 +61,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed `
   --name LastActivity --icon app.ico --version-file version_info.txt run.py
 ```
 
-Rust 版（v1.0.0，单文件、无运行时不依赖）：
+Rust 版（v1.0.1，单文件、无运行时不依赖）：
 
 ```powershell
 cd LastActivityRS

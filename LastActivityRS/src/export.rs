@@ -2,6 +2,7 @@
 
 use crate::model::Event;
 use anyhow::Result;
+use std::io::Write;
 use std::path::Path;
 
 pub fn write_csv(path: &Path, events: &[Event]) -> Result<()> {
@@ -13,7 +14,10 @@ pub fn write_csv(path: &Path, events: &[Event]) -> Result<()> {
             }
         }
     }
-    let mut writer = csv::Writer::from_path(path)?;
+    // 写 UTF-8 BOM：Excel 双击打开 CSV 时只认 BOM，否则中文全变乱码
+    let mut file = std::fs::File::create(path)?;
+    file.write_all(&[0xEF, 0xBB, 0xBF])?;
+    let mut writer = csv::Writer::from_writer(file);
     let mut header: Vec<String> = [
         "时间",
         "时间精度",
