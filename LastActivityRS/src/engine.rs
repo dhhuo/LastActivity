@@ -1,5 +1,6 @@
 //! 采集调度：逐个跑采集器，记录耗时与台账，最后归并排序。
 
+use crate::alerts;
 use crate::collectors::{self, Ctx};
 use crate::model::{ScanResult, SourceReport};
 use crate::util::is_admin;
@@ -48,6 +49,7 @@ pub fn scan(days: i64) -> ScanResult {
         (None, Some(_)) => std::cmp::Ordering::Greater,
         (None, None) => std::cmp::Ordering::Equal,
     });
+    result.alerts = alerts::build(&result.events);
     result.elapsed = (started.elapsed().as_secs_f64() * 100.0).round() / 100.0;
     result
 }

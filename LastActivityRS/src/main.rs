@@ -1,16 +1,24 @@
 //! LastActivity（Rust 版）命令行入口。
 
+mod alerts;
+mod cfb;
 mod collectors;
 mod engine;
+mod export;
+mod gui;
+mod i18n;
+mod lnk;
 mod model;
+mod ps;
 mod registry;
+mod shellns;
 mod util;
 
 use anyhow::{Context, Result};
 use clap::Parser;
 use std::path::PathBuf;
 
-pub const VERSION: &str = "0.1.0";
+pub const VERSION: &str = "1.0.0";
 pub const AUTHOR: &str = "墨云";
 
 #[derive(Parser, Debug)]
@@ -50,6 +58,12 @@ struct Args {
     /// 打印各数据源采集台账
     #[arg(long)]
     report: bool,
+    /// 只输出告警（派生记录，severity 在高危/注意/提示 里）
+    #[arg(long)]
+    alerts: bool,
+    /// 打开图形界面（不带任何参数运行时也会直接进界面）
+    #[arg(long)]
+    gui: bool,
     /// 列出全部数据源后退出
     #[arg(long = "list-sources")]
     list_sources: bool,
@@ -63,6 +77,27 @@ fn main() -> Result<()> {
             println!("{}{}", util::pad(c.name, 20), c.group);
         }
         return Ok(());
+    }
+
+    // 不带任何参数运行时直接进图形界面（双击 exe 的路径）；--gui 可强制
+    let bare = !args.report
+        && !args.alerts
+        && !args.no_stdout
+        && args.csv.is_none()
+        && args.json.is_none()
+        && args.limit.is_none()
+        && args.grep.is_none()
+        && args.source.is_empty()
+        && args.kind.is_empty()
+        && args.view.is_empty()
+        && args.days == 0;
+    if args.gui || bare {
+        // 双击启动时甩掉控制台窗口，只留界面
+        unsafe {
+            windows_sys::Win32::System::Console::FreeConsole();
+        }
+        let result = engine::scan(args.days);
+        return gui::run(result).map_err(|err| anyhow::anyhow!("界面启动失败：{err}"));
     }
 
     let result = engine::scan(args.days);
@@ -106,6 +141,10 @@ fn main() -> Result<()> {
         }
         filtered.push(ev.clone());
     }
+    if args.alerts {
+        filtered = result.alerts.clone();
+    }
+
     if let Some(limit) = args.limit {
         filtered.truncate(limit);
     }
@@ -141,13 +180,12 @@ fn main() -> Result<()> {
     }
 
     if let Some(path) = &args.csv {
-        write_csv(path, &filtered).with_context(|| format!("写入 {} 失败", path.display()))?;
+        export::write_csv(path, &filtered).with_context(|| format!("写入 {} 失败", path.display()))?;
         println!("已写入 {}（{} 条）", path.display(), filtered.len());
     }
 
     if let Some(path) = &args.json {
-        let rows: Vec<serde_json::Value> = filtered.iter().map(|e| e.as_dict()).collect();
-        std::fs::write(path, serde_json::to_string_pretty(&rows)?)
+        export::write_json(path, &filtered)
             .with_context(|| format!("写入 {} 失败", path.display()))?;
         println!("已写入 {}（{} 条）", path.display(), filtered.len());
     }
@@ -185,58 +223,4 @@ fn truncate(text: &str, limit: usize) -> String {
     }
     out.push('…');
     out
-}
-
-fn write_csv(path: &PathBuf, events: &[model::Event]) -> Result<()> {
-    let mut extra: Vec<String> = Vec::new();
-    for ev in events {
-        for (key, _) in &ev.fields {
-            if !extra.iter().any(|k| k == key) {
-                extra.push(key.clone());
-            }
-        }
-    }
-    let mut writer = csv::Writer::from_path(path)?;
-    let mut header: Vec<String> = [
-        "时间",
-        "时间精度",
-        "分类",
-        "分组",
-        "来源",
-        "类型",
-        "主体",
-        "路径 / 目标",
-        "详情",
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect();
-    header.extend(extra.iter().cloned());
-    writer.write_record(&header)?;
-    for ev in events {
-        let row = ev.as_row();
-        let mut record = vec![
-            row[0].clone(),
-            ev.precision_text(),
-            ev.category().unwrap_or("").to_string(),
-            ev.group.clone(),
-            row[1].clone(),
-            row[2].clone(),
-            row[3].clone(),
-            row[4].clone(),
-            row[5].clone(),
-        ];
-        for key in &extra {
-            record.push(
-                ev.fields
-                    .iter()
-                    .find(|(k, _)| k == key)
-                    .map(|(_, v)| v.clone())
-                    .unwrap_or_default(),
-            );
-        }
-        writer.write_record(&record)?;
-    }
-    writer.flush()?;
-    Ok(())
 }

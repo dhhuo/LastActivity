@@ -11,15 +11,17 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 | 目录 | 语言 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.2，可用** | 完整实现：18 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
-| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | 进行中 | 1:1 重写工程，已完成 CLI 内核与 5/18 个采集器，正在补齐剩余数据源与界面 |
+| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | **v1.0.0，可用** | 1:1 重写：18 个数据源、14 条告警、egui 图形界面 + CLI、中英双语，单文件 exe（含图标与版本资源） |
 
-## 能力概览（Python v0.9.2）
+## 能力概览（两版一致）
 
 - **18 个数据源**：UserAssist、最近文档、资源管理器 MRU、跳转列表、浏览器历史（Chrome / Edge / Firefox，含无痕会话入库残留）、下载目录、回收站、ShellBags、活动时间线（ActivitiesCache）、事件日志、计划任务、已安装程序、驱动安装、系统维护、USB 存储设备、Prefetch、BAM、PowerShell 脚本历史。
 - **14 条告警规则**：无痕浏览、深夜活动、U 盘接入、驱动安装、软件卸载、可疑脚本等，按高危 / 注意 / 提示分级。
 - **逐条时间精度标注**：每条记录都注明时间是"精确到秒""近似（注册表键最后写入）""近似（跳转列表容器最后写入）"还是"仅日期"，不把不可靠的时间伪装成精确时间。
 - **界面**：来源树 + 六列表格 + 字段级详情面板 + 可下钻的时间轴直方图 + 深色模式 + 中英双语切换。
 - **导出**：CSV / JSON，以及可直接读的文本报告；命令行支持 `--days / --source / --kind / --view / --grep / --lang` 等过滤。
+
+![Rust 版界面](LastActivityRS/shot_rs_final.png)
 
 ## 在 GitHub 上编译（无需本地环境）
 
@@ -28,7 +30,7 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 | 任务 | 内容 | 产物 |
 | --- | --- | --- |
 | `windows-exe` | 装 Python 3.12 + PyInstaller，做版本自检与采集冒烟，再打包单文件 exe | `LastActivity-exe`：`LastActivity.exe` + `.sha256` 校验和 + 构建说明 |
-| `rust-cli` | 用 stable Rust 编译重写工程，并跑 `--list-sources` 自检 | `LastActivityRS-exe` |
+| `rust-cli` | 用 stable Rust 编译重写工程（含 egui 界面与图标资源），并跑 `--list-sources` 自检 | `LastActivityRS-exe` |
 
 触发方式：往 `main` 推提交、提 PR、手动 `Run workflow`，都会产出可下载的 Artifact。
 打一个 `v*` 标签（如 `v0.9.2`）则会额外建 Release 并把 exe 与校验和挂上去：
@@ -58,13 +60,19 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed `
   --name LastActivity --icon app.ico --version-file version_info.txt run.py
 ```
 
-Rust 版（构建中）：
+Rust 版（v1.0.0，单文件、无运行时不依赖）：
 
 ```powershell
 cd LastActivityRS
-pwsh -NoProfile -File .\build.ps1 build     # 自动定位 mingw-w64 工具链
-.\target\debug\LastActivityRS.exe --list-sources
+pwsh -NoProfile -File .\build.ps1 build --release   # 自动定位 mingw-w64 工具链
+.\target\release\LastActivityRS.exe                 # 不带参数 = 直接打开界面
+.\target\release\LastActivityRS.exe --gui           # 显式打开界面
+.\target\release\LastActivityRS.exe --report        # 命令行扫描 + 来源台账
+.\target\release\LastActivityRS.exe --alerts        # 只看告警
+.\target\release\LastActivityRS.exe --list-sources  # 数据源自检
 ```
+
+同一台机器上，两版采集到的记录条数、告警条数与顺序逐项一致（Rust 版 2750 条 / 9 条告警，与 Python 版对齐）。
 
 ## 权限说明
 

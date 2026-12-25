@@ -1,9 +1,22 @@
 //! 采集器公共设施：时间窗口上下文、采集器注册表。
 
+pub mod bam;
+pub mod browser;
 pub mod downloads;
+pub mod drivers;
+pub mod eventlog;
+pub mod explorer_mru;
+pub mod jumplist;
+pub mod maintenance;
+pub mod prefetch;
 pub mod programs;
 pub mod recentdocs;
 pub mod recycle;
+pub mod scripts;
+pub mod shellbags;
+pub mod tasks;
+pub mod timeline;
+pub mod usbstor;
 pub mod userassist;
 
 use crate::model::Event;
@@ -63,6 +76,21 @@ pub fn all() -> Vec<Collector> {
             run: recentdocs::collect,
         },
         Collector {
+            name: explorer_mru::NAME,
+            group: explorer_mru::GROUP,
+            run: explorer_mru::collect,
+        },
+        Collector {
+            name: jumplist::NAME,
+            group: jumplist::GROUP,
+            run: jumplist::collect,
+        },
+        Collector {
+            name: browser::NAME,
+            group: browser::GROUP,
+            run: browser::collect,
+        },
+        Collector {
             name: downloads::NAME,
             group: downloads::GROUP,
             run: downloads::collect,
@@ -73,9 +101,59 @@ pub fn all() -> Vec<Collector> {
             run: recycle::collect,
         },
         Collector {
+            name: shellbags::NAME,
+            group: shellbags::GROUP,
+            run: shellbags::collect,
+        },
+        Collector {
+            name: eventlog::NAME,
+            group: eventlog::GROUP,
+            run: eventlog::collect,
+        },
+        Collector {
+            name: timeline::NAME,
+            group: timeline::GROUP,
+            run: timeline::collect,
+        },
+        Collector {
+            name: tasks::NAME,
+            group: tasks::GROUP,
+            run: tasks::collect,
+        },
+        Collector {
             name: programs::NAME,
             group: programs::GROUP,
             run: programs::collect,
+        },
+        Collector {
+            name: drivers::NAME,
+            group: drivers::GROUP,
+            run: drivers::collect,
+        },
+        Collector {
+            name: maintenance::NAME,
+            group: maintenance::GROUP,
+            run: maintenance::collect,
+        },
+        Collector {
+            name: usbstor::NAME,
+            group: usbstor::GROUP,
+            run: usbstor::collect,
+        },
+        Collector {
+            name: prefetch::NAME,
+            group: prefetch::GROUP,
+            run: prefetch::collect,
+        },
+        Collector {
+            name: bam::NAME,
+            group: bam::GROUP,
+            run: bam::collect,
+        },
+        Collector {
+            name: scripts::NAME,
+            group: scripts::GROUP,
+            run: scripts::collect,
         },
     ]
 }

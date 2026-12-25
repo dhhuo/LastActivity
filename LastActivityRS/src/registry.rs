@@ -57,6 +57,30 @@ pub fn value(root: &RegKey, path: &str, name: &str) -> Option<Value> {
     key.get_raw_value(name).ok().map(Value::decode)
 }
 
+/// 读取单个值为整数（DWORD / QWORD / 数字字符串都能读）
+pub fn num(key: &RegKey, name: &str) -> Option<i64> {
+    let raw = key.get_raw_value(name).ok()?;
+    match raw.vtype {
+        REG_DWORD => raw
+            .bytes
+            .get(..4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as i64),
+        REG_QWORD => raw.bytes.get(..8).map(|b| {
+            u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]) as i64
+        }),
+        REG_SZ | REG_EXPAND_SZ => decode_utf16(&raw.bytes).trim().parse::<i64>().ok(),
+        _ => None,
+    }
+}
+
+/// 读取单个值为文本（非字符串类型退回到通用解码）
+pub fn text(key: &RegKey, name: &str) -> String {
+    match key.get_raw_value(name) {
+        Ok(raw) => Value::decode(raw).as_text(),
+        Err(_) => String::new(),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Value {
     Str(String),
