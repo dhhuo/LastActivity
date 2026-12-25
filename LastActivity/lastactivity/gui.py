@@ -125,9 +125,9 @@ class ActivityApp(tk.Tk):
 
         self._init_style()
         self._build_header()
+        self._build_status()      # 状态栏必须在主体之前 pack，否则窗口偏矮时会被挤成 0 高
         self._build_toolbar()
         self._build_body()
-        self._build_status()
         self.bind("<Configure>", self._on_configure)
         self.after(120, self.start_scan)
 
@@ -250,9 +250,6 @@ class ActivityApp(tk.Tk):
         self._reg(tk.Label(title_row, text=f"v{__version__}", bg=self.palette["header"],
                            fg="#7dd3fc", font=("Microsoft YaHei UI", 8)),
                   "header").pack(side="left", padx=(7, 0), pady=(3, 0))
-        self._reg(tk.Label(title_row, text="墨云", bg=self.palette["header"],
-                           fg="#94a3b8", font=("Microsoft YaHei UI", 8)),
-                  "header").pack(side="left", padx=(8, 0), pady=(3, 0))
         self.subtitle = ttk.Label(left, text=tr("多数据源活动汇总"), style="Sub.TLabel")
         self.subtitle.pack(anchor="w")
 
@@ -553,9 +550,9 @@ class ActivityApp(tk.Tk):
         self.palette = dict(DARK if self.dark else LIGHT)
         self._init_style()
         self._build_header()
+        self._build_status()
         self._build_toolbar()
         self._build_body()
-        self._build_status()
         self.title(f"LastActivity v{__version__} · {tr('本机活动汇总')}")
         if self.events:
             self._fill_sources()
@@ -585,20 +582,14 @@ class ActivityApp(tk.Tk):
 
     # ------------------------------------------------------------------ 状态栏
     def _build_status(self) -> None:
-        bar = self._reg(tk.Frame(self, bg=self.palette["status"], height=24), "status")
+        # 不写死高度：高 DPI 下 24px 会把字裁掉；状态栏也必须在主体之前 pack，
+        # 否则窗口偏矮时会被主体挤出可视区。
+        bar = self._reg(tk.Frame(self, bg=self.palette["status"]), "status")
         bar.pack(fill="x", side="bottom")
-        bar.pack_propagate(False)
         self.status = ttk.Label(bar, text=tr("就绪"), style="Status.TLabel")
-        self.status.pack(side="left", padx=10)
-        self.copy_label = ttk.Label(bar, text=f"© 2026 墨云 · v{__version__}", style="Status.TLabel")
-        self.copy_label.pack(side="right", padx=(10, 10))
-        self.copy_label.bind("<Button-1>", lambda _e: self.show_about())
-        try:
-            self.copy_label.configure(cursor="hand2")
-        except tk.TclError:
-            pass
+        self.status.pack(side="left", padx=10, pady=3)
         self.hint = ttk.Label(bar, text=tr("双击打开 · 右键更多操作"), style="Status.TLabel")
-        self.hint.pack(side="right", padx=0)
+        self.hint.pack(side="right", padx=10, pady=3)
 
     # ------------------------------------------------------------------ 响应式
     def _on_configure(self, event) -> None:

@@ -8,10 +8,10 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 
 | 目录 | 语言 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.0，可用** | 完整实现：18 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
+| [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.1，可用** | 完整实现：18 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
 | [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | 进行中 | 1:1 重写工程，已完成 CLI 内核与 5/18 个采集器，正在补齐剩余数据源与界面 |
 
-## 能力概览（Python v0.9.0）
+## 能力概览（Python v0.9.1）
 
 - **18 个数据源**：UserAssist、最近文档、资源管理器 MRU、跳转列表、浏览器历史（Chrome / Edge / Firefox，含无痕会话入库残留）、下载目录、回收站、ShellBags、活动时间线（ActivitiesCache）、事件日志、计划任务、已安装程序、驱动安装、系统维护、USB 存储设备、Prefetch、BAM、PowerShell 脚本历史。
 - **14 条告警规则**：无痕浏览、深夜活动、U 盘接入、驱动安装、软件卸载、可疑脚本等，按高危 / 注意 / 提示分级。
@@ -52,3 +52,11 @@ pwsh -NoProfile -File .\build.ps1 build     # 自动定位 mingw-w64 工具链
 ## 免责声明
 
 本工具只读取本机已有的痕迹数据，不做任何写入或清除操作，用于自查、运维排障与合法授权范围内的取证。请勿用于侵犯他人隐私或未经授权的设备。
+
+## 许可证
+
+本项目采用 [Apache License 2.0](LICENSE) 开源。
+
+Copyright 2026 墨云
+
+你可以自由使用、修改、分发本项目（含商业用途），但需保留版权与许可声明，并遵守 Apache-2.0 第 4 条的署名要求。本项目按"现状"提供，不附带任何明示或默示担保。

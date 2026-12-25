@@ -353,7 +353,9 @@ EN: dict[str, str] = {
     "CBS 组件包多次安装失败": "CBS component packages failed repeatedly",
     "通常不影响使用；若伴随功能异常可运行 DISM /RestoreHealth":
         "Usually harmless; if features misbehave, run DISM /RestoreHealth",
-    # ---------------------------------------------------------------- 关于
+    # ---------------------------------------------------------------- 关于 / 版权
+    "版权所有 © 2026 墨云": "Copyright © 2026 墨云",
+    "查看版权与版本": "View copyright and version",
     "本机活动汇总 · 多数据源取证（类 NirSoft LastActivityView）":
         "Activity summary · multi-source forensics (NirSoft LastActivityView style)",
     "作者": "Author",

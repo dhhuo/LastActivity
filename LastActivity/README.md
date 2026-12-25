@@ -1,12 +1,12 @@
-# LastActivity v0.9.0 · 本机活动汇总
+# LastActivity v0.9.1 · 本机活动汇总
 
 类 NirSoft LastActivityView 的 Windows 活动汇总工具：**同时读取十八处系统痕迹**，
 再叠加一层告警规则，合并成一张按时间排序、可检索、可导出的活动表，
 用来回答“这台电脑上最近发生过什么、有没有不正常”。
 
 纯 Python 标准库实现（tkinter + winreg + ctypes），源码运行不需要第三方包、不联网；
-已打包成单文件 **`桌面\LastActivity.exe`（v0.9.0，约 12 MB，免安装，双击即用；
-文件属性里的“文件版本”也是 0.9.0.0）**。
+已打包成单文件 **`桌面\LastActivity.exe`（v0.9.1，约 12 MB，免安装，双击即用；
+文件属性里的“文件版本”也是 0.9.1.0）**。
 
 版本号只在两处维护：`lastactivity/__init__.py` 的 `__version__`（界面/命令行读它）
 和 `version_info.txt`（写进 exe 的资源）。改版本时两处一起改，再用 `build_exe.bat` 重打包。
@@ -198,7 +198,7 @@ LastActivity/
 ├─ 启动 LastActivity.bat              # 源码方式启动
 ├─ 启动 LastActivity（管理员）.bat     # 源码 + 提权，解锁 Prefetch/BAM
 ├─ build_exe.bat                     # 重新打包 exe 到桌面（带版本资源与图标）
-├─ version_info.txt                  # exe 的文件版本/产品版本（当前 0.9.0）
+├─ version_info.txt                  # exe 的文件版本/产品版本（当前 0.9.1）
 ├─ app.ico / screenshot.png           # 程序图标、界面截图
 ├─ LastActivity.spec                 # PyInstaller 打包配置
 ├─ run.py                            # 图形界面入口
@@ -240,14 +240,14 @@ LastActivity/
 
 **作者：墨云 · 版权所有 © 2026 墨云**
 
-版权信息出现在四处，方便追溯来源：
+界面主区不再展示版权字样（v0.9.1 起按需求移除了页头与状态栏的版权标签），版权信息保留在元数据与「关于」里：
 
 | 位置 | 内容 |
 | --- | --- |
-| 窗口标题栏 | `LastActivity v0.9.0 · 本机活动汇总` |
-| 页头（标题右侧） | 版本号 + `墨云` |
-| 底部状态栏右侧 | `© 2026 墨云 · v0.9.0`（点一下弹出「关于」窗口） |
-| exe 属性 → 详细信息 | 公司 `墨云`、版权 `版权所有 © 2026 墨云`、文件版本 `0.9.0.0` |
+| 窗口标题栏 | `LastActivity v0.9.1 · 本机活动汇总` |
+| 页头（标题右侧） | 版本号 `v0.9.1` |
+| 右键菜单 → 关于 | `作者：墨云` / `版权所有 © 2026 墨云`（`show_about`） |
+| exe 属性 → 详细信息 | 公司 `墨云`、版权 `版权所有 © 2026 墨云`、文件版本 `0.9.1.0` |
 | 命令行 | `python -m lastactivity --version` 输出作者与版权 |
 
 
