@@ -1,3 +1,4 @@
+#pragma code_page(65001)
 1 ICON "app.ico"
 
 1 VERSIONINFO
@@ -13,10 +14,11 @@ BEGIN
     BEGIN
         BLOCK "080404b0"
         BEGIN
-            VALUE "CompanyName", "MoYun"
+            VALUE "CompanyName", "墨云"
             VALUE "FileDescription", "LastActivity - local activity forensics"
             VALUE "FileVersion", "1.0.0.0"
             VALUE "InternalName", "LastActivityRS"
+            VALUE "LegalCopyright", "Copyright (C) 2026 墨云"
             VALUE "OriginalFilename", "LastActivityRS.exe"
             VALUE "ProductName", "LastActivity"
             VALUE "ProductVersion", "1.0.0.0"
