@@ -107,3 +107,22 @@ def _from_office(ctx: Context) -> list[Event]:
 def collect(ctx: Context) -> list[Event]:
     events = _from_lnk(ctx) + _from_recentdocs(ctx) + _from_office(ctx)
     return events[: ctx.max_items]
+
+
+def _dword(path: str, name: str) -> int | None:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ) as key:
+            value, typ = winreg.QueryValueEx(key, name)
+            return int(value) if typ == winreg.REG_DWORD else None
+    except OSError:
+        return None
+
+
+def empty_reason() -> str | None:
+    """空结果时给用户一句可核对的理由：很多时候不是工具漏采，而是系统把"最近使用的文件"关了。"""
+    track = _dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs")
+    policy = _dword(r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer", "NoRecentDocsHistory")
+    if track == 0 or policy == 1:
+        return ("系统已关闭「最近使用的文件」记录（设置 → 个性化 → 开始 → 显示最近使用的文件 / "
+                "Start_TrackDocs=0），因此最近文档、Recent 目录与打开对话框都不会留痕")
+    return None

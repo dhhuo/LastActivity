@@ -5,7 +5,7 @@ import time
 import traceback
 
 from . import alerts as alert_rules
-from .collectors import COLLECTORS, Context
+from .collectors import COLLECTORS, recentdocs, Context
 from .model import GROUP_USER, ScanResult, SourceReport
 from .util import is_admin
 
@@ -52,7 +52,11 @@ def _empty_note(name: str) -> str:
     if name in ("Prefetch", "后台活动") and not is_admin():
         return "需要管理员权限，已跳过"
     if name == "最近文档":
-        return "记录为空（可能已被清理或未使用过）"
+        reason = recentdocs.empty_reason()
+        return reason or "记录为空（可能已被清理或未使用过）"
+    if name == "应用最近文件":
+        reason = recentdocs.empty_reason()
+        return reason or "各应用的最近文件列表都是空的（本机没装会写 MRU 的 Office/WPS 类程序，或已被清理）"
     if name == "浏览器":
         return "未发现浏览器历史数据库"
     if name == "回收站":

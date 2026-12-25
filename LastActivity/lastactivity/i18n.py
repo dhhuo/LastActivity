@@ -140,6 +140,7 @@ EN: dict[str, str] = {
     # ---------------------------------------------------------------- 数据源
     "UserAssist": "UserAssist",
     "最近文档": "Recent documents",
+    "应用最近文件": "App recent files",
     "资源管理器": "Explorer MRU",
     "跳转列表": "Jump lists",
     "浏览器": "Browser",
