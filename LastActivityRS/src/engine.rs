@@ -9,7 +9,11 @@ use std::time::Instant;
 fn empty_note(name: &str) -> String {
     match name {
         "Prefetch" | "后台活动" if !is_admin() => "需要管理员权限，已跳过".to_string(),
-        "最近文档" => "记录为空（可能已被清理或未使用过）".to_string(),
+        "应用最近文件" => crate::collectors::recentdocs::empty_reason().unwrap_or_else(|| {
+            "各应用的最近文件列表都是空的（本机没装会写 MRU 的 Office/WPS 类程序，或已被清理）".to_string()
+        }),
+        "最近文档" => crate::collectors::recentdocs::empty_reason()
+            .unwrap_or_else(|| "记录为空（可能已被清理或未使用过）".to_string()),
         "浏览器" => "未发现浏览器历史数据库".to_string(),
         "回收站" => "回收站为空".to_string(),
         _ => "本机无可用记录".to_string(),

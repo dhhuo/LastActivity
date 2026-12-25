@@ -1,5 +1,6 @@
 //! 采集器公共设施：时间窗口上下文、采集器注册表。
 
+pub mod app_mru;
 pub mod bam;
 pub mod browser;
 pub mod downloads;
@@ -74,6 +75,11 @@ pub fn all() -> Vec<Collector> {
             name: recentdocs::NAME,
             group: recentdocs::GROUP,
             run: recentdocs::collect,
+        },
+        Collector {
+            name: app_mru::NAME,
+            group: app_mru::GROUP,
+            run: app_mru::collect,
         },
         Collector {
             name: explorer_mru::NAME,

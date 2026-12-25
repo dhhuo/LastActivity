@@ -1,6 +1,6 @@
 [package]
 name = "lastactivity-rs"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
 authors = ["墨云"]
 description = "本机活动汇总 · 多数据源取证（Rust 版）"

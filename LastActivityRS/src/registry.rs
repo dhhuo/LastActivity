@@ -9,7 +9,10 @@ use winreg::enums::{
     HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY, REG_BINARY, REG_DWORD,
     REG_EXPAND_SZ, REG_MULTI_SZ, REG_QWORD, REG_SZ,
 };
-use winreg::{RegKey, RegValue};
+use winreg::RegValue;
+
+/// 对外暴露注册表句柄类型，采集器要靠它递归遍历
+pub use winreg::RegKey;
 
 
 

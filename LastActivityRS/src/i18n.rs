@@ -35,6 +35,7 @@ pub fn source_en(name: &str) -> &'static str {
     match name {
         "UserAssist" => "UserAssist",
         "最近文档" => "Recent Docs",
+        "应用最近文件" => "App Recent Files",
         "资源管理器" => "Explorer",
         "跳转列表" => "Jump Lists",
         "浏览器" => "Browser",
@@ -85,6 +86,7 @@ pub fn kind_label(kind: &str) -> String {
         "系统会话" => "Session",
         "文档/文件夹访问" => "Document / folder access",
         "最近打开列表" => "Recent list",
+        "应用最近文件" => "App recent file",
         "Office 最近文件" => "Office recent file",
         "运行对话框命令" => "Run dialog command",
         "手动输入路径" => "Typed path",

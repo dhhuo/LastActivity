@@ -54,6 +54,7 @@ pub fn category_of(kind: &str, target: &str, source: &str) -> Option<&'static st
         "终端命令历史",
     ];
     let open = [
+        "应用最近文件",
         "文档/文件夹访问",
         "最近打开列表",
         "Office 最近文件",
