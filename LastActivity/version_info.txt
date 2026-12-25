@@ -1,0 +1,31 @@
+# PyInstaller 版本资源：让 exe 的“属性 → 详细信息”显示 0.9.0 / 墨云
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(0, 9, 0, 0),
+    prodvers=(0, 9, 0, 0),
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable(
+        u'080404B0',
+        [
+          StringStruct(u'CompanyName', u'墨云'),
+          StringStruct(u'FileDescription', u'本机活动汇总 · 多数据源取证'),
+          StringStruct(u'FileVersion', u'0.9.0.0'),
+          StringStruct(u'InternalName', u'LastActivity'),
+          StringStruct(u'LegalCopyright', u'版权所有 © 2026 墨云'),
+          StringStruct(u'OriginalFilename', u'LastActivity.exe'),
+          StringStruct(u'ProductName', u'LastActivity'),
+          StringStruct(u'ProductVersion', u'0.9.0')
+        ]
+      )
+    ]),
+    VarFileInfo([VarStruct(u'Translation', [2052, 1200])])
+  ]
+)

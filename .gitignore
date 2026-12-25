@@ -1,0 +1,25 @@
+# 构建与运行产物
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.spec.bak
+target/
+
+# Rust / Cargo 本地环境
+.cargo/
+Cargo.lock.bak
+
+# 导出与调试临时文件
+*.log
+py_programs.json
+rs_programs.json
+_*.py
+_*.ps1
+
+# 编辑器与系统垃圾
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

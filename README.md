@@ -1,0 +1,54 @@
+# LastActivity · 本机活动汇总
+
+Windows 本机活动取证与汇总工具，把散落在注册表、文件系统、SQLite 库和事件日志里的"这台机器上发生过什么"收拢成一条可排序、可下钻、可导出的时间线。
+
+> 版权所有 © 2026 墨云 · 作者：墨云
+
+本仓库是同一个工具的两代实现：
+
+| 目录 | 语言 | 状态 | 说明 |
+| --- | --- | --- | --- |
+| [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.0，可用** | 完整实现：18 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
+| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | 进行中 | 1:1 重写工程，已完成 CLI 内核与 5/18 个采集器，正在补齐剩余数据源与界面 |
+
+## 能力概览（Python v0.9.0）
+
+- **18 个数据源**：UserAssist、最近文档、资源管理器 MRU、跳转列表、浏览器历史（Chrome / Edge / Firefox，含无痕会话入库残留）、下载目录、回收站、ShellBags、活动时间线（ActivitiesCache）、事件日志、计划任务、已安装程序、驱动安装、系统维护、USB 存储设备、Prefetch、BAM、PowerShell 脚本历史。
+- **14 条告警规则**：无痕浏览、深夜活动、U 盘接入、驱动安装、软件卸载、可疑脚本等，按高危 / 注意 / 提示分级。
+- **逐条时间精度标注**：每条记录都注明时间是"精确到秒""近似（注册表键最后写入）""近似（跳转列表容器最后写入）"还是"仅日期"，不把不可靠的时间伪装成精确时间。
+- **界面**：来源树 + 六列表格 + 字段级详情面板 + 可下钻的时间轴直方图 + 深色模式 + 中英双语切换。
+- **导出**：CSV / JSON，以及可直接读的文本报告；命令行支持 `--days / --source / --kind / --view / --grep / --lang` 等过滤。
+
+## 快速开始
+
+Python 版（推荐）：
+
+```powershell
+cd LastActivity
+python -m lastactivity            # 打开图形界面
+python -m lastactivity --report   # 命令行扫描并打印汇总
+```
+
+打包单文件 exe：
+
+```powershell
+cd LastActivity
+python -m PyInstaller --noconfirm --clean --onefile --windowed `
+  --name LastActivity --icon app.ico --version-file version_info.txt run.py
+```
+
+Rust 版（构建中）：
+
+```powershell
+cd LastActivityRS
+pwsh -NoProfile -File .\build.ps1 build     # 自动定位 mingw-w64 工具链
+.\target\debug\LastActivityRS.exe --list-sources
+```
+
+## 权限说明
+
+普通用户即可运行，但 **Prefetch、BAM、安全日志、部分计划任务**需要管理员权限；未提权时这些源会被跳过，并在来源台账里写明原因，其余数据源不受影响。
+
+## 免责声明
+
+本工具只读取本机已有的痕迹数据，不做任何写入或清除操作，用于自查、运维排障与合法授权范围内的取证。请勿用于侵犯他人隐私或未经授权的设备。
