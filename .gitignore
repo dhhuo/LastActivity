@@ -10,12 +10,13 @@ target/
 .cargo/
 Cargo.lock.bak
 
-# 导出与调试临时文件
+# 导出与调试临时文件（只忽略仓库根目录下的 _xxx 脚本，切勿写成 `_*.py`
+# 否则会连带忽略包里的 `__main__.py`，导致 clone 后 `python -m lastactivity` 跑不起来）
 *.log
 py_programs.json
 rs_programs.json
-_*.py
-_*.ps1
+/_*.py
+/_*.ps1
 
 # 编辑器与系统垃圾
 .vscode/
