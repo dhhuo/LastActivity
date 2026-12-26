@@ -10,8 +10,7 @@
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicI8, AtomicIsize, Ordering};
-use std::sync::Once;
-
+use std::sync::{Once, OnceLock};
 const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
 const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
 const DWMSBT_TRANSIENTWINDOW: i32 = 3; // 亚克力
@@ -40,15 +39,13 @@ extern "system" {
         lparam: isize,
     ) -> i32;
     fn GetWindowThreadProcessId(hwnd: isize, pid: *mut u32) -> u32;
-    fn SetWindowCompositionAttribute(
-        hwnd: isize,
-        data: *mut WindowCompositionAttribData,
-    ) -> i32;
 }
 
 #[link(name = "kernel32")]
 extern "system" {
     fn GetCurrentProcessId() -> u32;
+    fn GetModuleHandleW(name: *const u16) -> isize;
+    fn GetProcAddress(module: isize, name: *const u8) -> *const c_void;
 }
 
 #[link(name = "dwmapi")]
@@ -59,6 +56,30 @@ extern "system" {
         value: *const c_void,
         size: u32,
     ) -> i32;
+}
+
+type SwcaFn = unsafe extern "system" fn(isize, *mut WindowCompositionAttribData) -> i32;
+
+/// `SetWindowCompositionAttribute` 是未文档化接口：MinGW 的 libuser32 里有，
+/// MSVC 的 user32.lib 没有导出（CI 上会 LNK2019）。所以统一运行时按名字取地址，
+/// 两个工具链都能用，取不到就返回 None 走降级。
+fn swca() -> Option<SwcaFn> {
+    unsafe {
+        let dll: [u16; 11] = [
+            b'u' as u16, b's' as u16, b'e' as u16, b'r' as u16, b'3' as u16, b'2' as u16,
+            b'.' as u16, b'd' as u16, b'l' as u16, b'l' as u16, 0,
+        ];
+        let module = GetModuleHandleW(dll.as_ptr());
+        if module == 0 {
+            return None;
+        }
+        let name = b"SetWindowCompositionAttribute\0";
+        let proc = GetProcAddress(module, name.as_ptr());
+        if proc.is_null() {
+            return None;
+        }
+        Some(std::mem::transmute::<*const c_void, SwcaFn>(proc))
+    }
 }
 
 struct Finder {
@@ -87,6 +108,9 @@ fn own_window() -> isize {
     }
     finder.found
 }
+
+/// 运行时解析到的 SetWindowCompositionAttribute（取一次，之后复用）。
+static SWCA: OnceLock<Option<SwcaFn>> = OnceLock::new();
 
 /// 申请系统级模糊。每帧可调，只有主题变了才真正下发。
 pub fn enable(dark: bool) {
@@ -141,8 +165,10 @@ fn set_tint(hwnd: isize, dark: bool) -> bool {
             pv_data: &mut policy as *mut AccentPolicy as *mut c_void,
             cb_data: std::mem::size_of::<AccentPolicy>(),
         };
-        if SetWindowCompositionAttribute(hwnd, &mut data) != 0 {
-            return true;
+        if let Some(set_swca) = SWCA.get_or_init(swca).as_ref() {
+            if set_swca(hwnd, &mut data) != 0 {
+                return true;
+            }
         }
 
         // 退回：Win11 的亚克力背景（底色由系统主题决定）
