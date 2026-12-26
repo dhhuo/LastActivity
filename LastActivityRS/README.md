@@ -1,34 +1,57 @@
 # LastActivity（Rust 版）
 
-NirSoft LastActivityView 式的**本机活动汇总 / 取证**工具，正在按 1:1 复刻 Python 版（`..\LastActivity`）。
-目标是最终交付一个**单文件 exe**（比 Python 版更小、启动更快、无运行时依赖），界面用 egui。
+NirSoft LastActivityView 式的**本机活动汇总 / 取证**工具，Rust + egui 实现，与 Python 版（`..\LastActivity`）数据语义一致。
+单文件 exe，无运行时依赖，含图形界面与命令行两套入口。
 
-## 当前进度
+- 版本：**1.1.4**（卡片流 + 白/黑双主题 + 斑马纹分行 + 按类目着色 + 筛选联动修正 + 主题按钮与深色对比度）
+- 构建目标：`x86_64-pc-windows-gnu`
+- 数据源：**19 个**；告警规则：**14 条**；界面：中文 / English
 
-| 阶段 | 内容 | 状态 |
-| --- | --- | --- |
-| M1 | 内核：事件模型、时间基准（FILETIME/Unix → 本地时间）、注册表封装（含键最后写入） | ✅ 完成 |
-| M2 | 采集器：UserAssist、最近文档（RecentDocs + Office MRU）、下载目录、回收站、已安装程序 | ✅ 5 / 18 |
-| M3 | 剩余采集器：资源管理器 MRU、跳转列表、浏览器历史、时间线、事件日志、计划任务、驱动、系统维护、外接设备、Prefetch、BAM、脚本历史、文件夹痕迹 | ⬜ 待做 |
-| M4 | 告警规则引擎（14 条） | ⬜ 待做 |
-| M5 | egui 界面（侧栏树 / 表格 / 详情 / 时间轴 / 深色 / 双语 / 导出） | ⬜ 待做 |
-| M6 | 打包单文件 exe、图标、版本资源、签名信息（墨云） | ⬜ 待做 |
+## 功能
 
-## 与 Python 版的对齐校验（2026-12-25 实测）
+**数据源（19）**
 
-| 数据源 | Python 条数 | Rust 条数 |
-| --- | --- | --- |
-| UserAssist | 245 | 245 |
-| 最近文档 | 0 | 0 |
-| 下载目录 | 4 | 4 |
-| 回收站 | 300 | 300 |
-| 已安装程序 | 147 | 147 |
-| 合计耗时 | 0.13s | 0.12s（仅这 5 源） |
+| 分组 | 数据源 |
+| --- | --- |
+| 用户行为 | UserAssist、最近文档（RecentDocs + Office MRU）、应用最近文件、资源管理器 MRU、跳转列表、浏览器历史、下载目录、回收站、文件夹痕迹、时间线、脚本历史 |
+| 系统事件 | 事件日志、Prefetch、后台活动（BAM）、已安装程序、驱动安装、系统维护（Reliability）、外接设备 |
+
+**其他**
+
+- 告警引擎：14 条规则，区分高危 / 注意两档
+- 时间精度标注：`精确到秒` / `近似`，并统计近似条数
+- 导出：CSV（UTF-8 BOM，Excel 直接双击不乱码）、JSON（带时间精度字段）
+- 时间轴：按天聚合的柱状图，点柱子即按该天筛选
+- 键盘：`↑` / `↓` 逐条查看，自动滚动到选中行；`Ctrl+F` 聚焦搜索
+- 明细字段：来源、分类、行为类型、主体、路径/目标、摘要、账户 SID、完整路径、注册表位置
+
+## 界面（1.1.4）
+
+- **浅色**：白色打底，白色卡片 + 细描边 + 软阴影；**深色**：纯黑打底，卡片压在黑底上
+- 启动时跟随系统主题，标题栏右侧按钮可随时切换
+- 自绘标题栏（无系统边框）：拖拽移动、双击最大化、四边八向拉伸、`— □ ✕` 窗口按钮
+- Windows 10/11 上启用亚克力背景（`SetWindowCompositionAttribute`，失败退回 Mica），底色由主题决定
+- 胶囊形筛选控件、彩色圆点分类导航、右侧常驻详情卡
+- **按类目着色**：19 个数据源各有一个固定色（左栏圆点、表格「来源」列的圆点和文字、详情标签三处一致），
+  行为类型再按语义分色（删除类=红、安装类=绿、访问类=蓝、驱动设备=橙、登录会话=青、任务=琥珀）；
+  表格行用隔行浅底区分，不画分隔线
+- **筛选联动**：点左栏数据源会把视图胶囊自动切回「全部」（避免"运行程序 ∩ 浏览器 = 空"），
+  左栏计数跟随当前视图；真筛到 0 条时会列出所有生效条件，并给「清除全部筛选」按钮
+
+| 数据源 | 色 | 数据源 | 色 |
+| --- | --- | --- | --- |
+| UserAssist / 跳转列表 | 紫 / 紫罗兰 | 事件日志 | 琥珀 |
+| 最近文档 / 浏览器 | 蓝 / 深蓝 | Prefetch / 已安装程序 | 绿 / 黄绿 |
+| 应用最近文件 / 资源管理器 | 天蓝 / 青 | 后台活动 | 墨绿 |
+| 下载目录 | 绿 | 驱动安装 | 橙 |
+| 回收站 | 红 | 系统维护 | 棕 |
+| 文件夹痕迹 / 脚本历史 | 紫红 / 品红 | 外接设备 | 粉 |
+| 时间线 | 石板灰 | 计划任务 | 深黄 |
 
 ## 构建
 
 本机是 `x86_64-pc-windows-gnu` 工具链，rustup 自带的 mingw 只有 `ld`，**缺 `dlltool` 和 `as`**，
-所以直接用 `cargo build` 会在生成导入库时报 `error calling dlltool`。解决办法是装一份完整 mingw-w64：
+直接用 `cargo build` 会报 `error calling dlltool`。解决办法是装一份完整 mingw-w64：
 
 ```powershell
 winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e
@@ -48,16 +71,19 @@ winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e
 
 ```
 src/
-├─ main.rs           # CLI：过滤、台账、CSV/JSON、表格输出
+├─ main.rs           # 入口：CLI 参数、--report / --list-sources、GUI 启动
+├─ gui.rs            # egui 界面：标题栏/工具栏/侧栏树/表格/详情/时间轴/状态栏
+├─ theme.rs          # 双调色板（LIGHT / DARK）、卡片与控件绘制、背景渐变
+├─ glass.rs          # Windows 亚克力 / Mica 模糊（DWM，最佳努力降级）
 ├─ model.rs          # Event / SourceReport / ScanResult，分类与精度文案
 ├─ engine.rs         # 采集调度、耗时台账、排序
+├─ alerts.rs         # 14 条告警规则
+├─ export.rs         # CSV（BOM）/ JSON（含精度）
+├─ i18n.rs           # 中英文案与数据源名
 ├─ registry.rs       # 注册表枚举与键最后写入时间（RegQueryInfoKeyW）
-├─ util.rs           # FILETIME/Unix → 本地时间、plausibility、ROT13、路径与终端宽度
-└─ collectors/
-   ├─ mod.rs         # Ctx（时间窗口）+ 采集器注册表
-   ├─ userassist.rs
-   ├─ recentdocs.rs
-   ├─ downloads.rs
-   ├─ recycle.rs
-   └─ programs.rs
+├─ lnk.rs / cfb.rs   # 快捷方式解析、复合文档（跳转列表）解析
+├─ shellns.rs        # Shell 命名空间（回收站等）
+├─ ps.rs             # PowerShell 调用（事件日志 / Reliability）
+├─ util.rs           # FILETIME/Unix → 本地时间、plausibility、ROT13、路径
+└─ collectors/       # 各数据源采集器（19 个）
 ```

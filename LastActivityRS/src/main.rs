@@ -5,6 +5,7 @@ mod cfb;
 mod collectors;
 mod engine;
 mod export;
+mod glass;
 mod gui;
 mod i18n;
 mod lnk;
@@ -12,13 +13,14 @@ mod model;
 mod ps;
 mod registry;
 mod shellns;
+mod theme;
 mod util;
 
 use anyhow::{Context, Result};
 use clap::Parser;
 use std::path::PathBuf;
 
-pub const VERSION: &str = "1.0.6";
+pub const VERSION: &str = "1.1.4";
 pub const AUTHOR: &str = "墨云";
 
 #[derive(Parser, Debug)]

@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-__version__ = "0.9.3"
+__version__ = "0.9.6"
 __author__ = "墨云"
 __copyright__ = "版权所有 © 2026 墨云"
 __all__ = ["scan", "Event", "ScanResult", "__version__", "__author__", "__copyright__"]

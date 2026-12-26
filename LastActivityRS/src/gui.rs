@@ -7,6 +7,7 @@ use crate::engine;
 use crate::export;
 use crate::i18n::{self, t};
 use crate::model::{Event, ScanResult, HIGH};
+use crate::theme;
 use chrono::{Duration, Local, NaiveDateTime};
 use eframe::egui;
 use egui_extras::{Column, TableBuilder};
@@ -76,11 +77,15 @@ pub struct App {
 impl App {
     fn new(cc: &eframe::CreationContext<'_>, initial: ScanResult) -> Self {
         install_fonts(&cc.egui_ctx);
-        cc.egui_ctx.set_visuals(egui::Visuals::dark());
-        let mut style = (*cc.egui_ctx.style()).clone();
-        style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-        style.spacing.button_padding = egui::vec2(8.0, 4.0);
-        cc.egui_ctx.set_style(style);
+        // 跟随系统：浅色系统用白底玻璃，深色系统用黑底玻璃
+        // 跟随系统；也可用 LASTACTIVITY_THEME=light|dark 强制指定
+        let dark = match std::env::var("LASTACTIVITY_THEME").ok().as_deref() {
+            Some("dark") => true,
+            Some("light") => false,
+            _ => !matches!(cc.egui_ctx.system_theme(), Some(egui::Theme::Light)),
+        };
+        theme::set_dark(dark);
+        theme::apply(&cc.egui_ctx);
 
         let mut app = Self {
             events: initial.events,
@@ -103,6 +108,16 @@ impl App {
         };
         app.rebuild();
         app
+    }
+
+    fn chip_count(&self, chip: Chip) -> usize {
+        if chip == Chip::Alert {
+            return self.alerts.len();
+        }
+        match chip.category() {
+            None => self.events.len(),
+            Some(cat) => self.events.iter().filter(|e| e.category() == Some(cat)).count(),
+        }
     }
 
     fn total(&self) -> usize {
@@ -254,12 +269,28 @@ impl App {
     }
 
     fn counts_by_source(&self) -> Vec<(String, String, usize)> {
+        // 跟随当前视图：视图/告警切换后，左栏数字跟着变，
+        // 避免出现"点了某个数据源却是 0 条"的困惑。
+        let cat = self.chip.category();
         let mut out: Vec<(String, String, usize)> = Vec::new();
         for report in &self.reports {
+            let count = if self.chip == Chip::Alert {
+                self.alerts
+                    .iter()
+                    .filter(|e| e.source == report.source)
+                    .count()
+            } else if let Some(cat) = cat {
+                self.events
+                    .iter()
+                    .filter(|e| e.source == report.source && e.category() == Some(cat))
+                    .count()
+            } else {
+                report.count
+            };
             out.push((
                 report.source.to_string(),
                 report.group.to_string(),
-                report.count,
+                count,
             ));
         }
         out
@@ -346,552 +377,1106 @@ fn install_fonts(ctx: &egui::Context) {
 }
 
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // 全透明：让窗口后面的桌面（经系统模糊）透出来
+        [0.0, 0.0, 0.0, 0.0]
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::glass::enable(theme::is_dark());
+        // eframe 会按系统主题重置 visuals，每帧重申一次自己的样式
+        theme::apply(ctx);
+        window_resize(ctx);
+        theme::paint_backdrop(ctx);
         self.poll_scan();
         if self.dirty {
             self.rebuild();
         }
 
-        egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.heading("LastActivity");
-                ui.label(
-                    egui::RichText::new(format!("v{}", crate::VERSION))
-                        .weak()
-                        .small(),
+        // ------------------------------------------------ 顶部品牌栏
+        egui::TopBottomPanel::top("header")
+            .frame(
+                egui::Frame::none().inner_margin(egui::Margin::symmetric(16.0, 10.0)),
+            )
+            .show(ctx, |ui| {
+                // 无系统标题栏：整条顶部既是标题栏（可拖拽 / 双击最大化），也放窗口按钮
+                let full = ui.max_rect();
+                let drag_rect = egui::Rect::from_min_max(
+                    full.left_top(),
+                    egui::pos2(full.right() - 420.0, full.bottom()),
                 );
-                ui.add_space(8.0);
-                ui.label(
-                    egui::RichText::new(t(
-                        "本机活动汇总 · 多数据源取证",
-                        "Local activity forensics · multi-source",
-                    ))
-                    .weak(),
+                let drag = ui.interact(
+                    drag_rect,
+                    egui::Id::new("win-drag"),
+                    egui::Sense::click_and_drag(),
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let lang = if i18n::is_english() { "中文" } else { "EN" };
-                    if ui.button(lang).clicked() {
-                        i18n::toggle();
-                        self.status.clear();
-                    }
-                    if ui
-                        .button(t("重新扫描", "Rescan"))
-                        .on_hover_text(t("重新采集全部数据源", "Collect every source again"))
-                        .clicked()
-                    {
-                        self.rescan(ctx);
-                    }
-                    if ui.button("CSV").on_hover_text(t("导出 CSV", "Export CSV")).clicked() {
-                        self.export("csv");
-                    }
-                    if ui.button("JSON").on_hover_text(t("导出 JSON", "Export JSON")).clicked() {
-                        self.export("json");
-                    }
-                    if self.scanning {
-                        ui.spinner();
-                        ui.label(t("正在采集…", "Scanning…"));
-                    }
-                });
-            });
-            ui.add_space(4.0);
-        });
-
-        egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for chip in [
-                    Chip::All,
-                    Chip::Run,
-                    Chip::Open,
-                    Chip::Alert,
-                    Chip::Driver,
-                    Chip::Maint,
-                ] {
-                    if ui
-                        .selectable_label(self.chip == chip, chip.label())
-                        .clicked()
-                    {
-                        self.chip = chip;
-                        self.selected = None;
-                        self.dirty = true;
-                    }
+                if drag.drag_started() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                 }
-                ui.separator();
-                let range_text = TIME_RANGES
-                    .iter()
-                    .find(|(days, _, _)| *days == self.days)
-                    .map(|(_, zh, en)| if i18n::is_english() { *en } else { *zh })
-                    .unwrap_or("全部时间");
-                egui::ComboBox::from_id_salt("range")
-                    .selected_text(range_text)
-                    .width(110.0)
-                    .show_ui(ui, |ui| {
-                        for (days, zh, en) in TIME_RANGES {
-                            let text = if i18n::is_english() { en } else { zh };
-                            if ui.selectable_label(self.days == days, text).clicked() {
-                                self.days = days;
-                                self.dirty = true;
-                            }
-                        }
+                if drag.double_clicked() {
+                    let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+                }
+                ui.horizontal_centered(|ui| {
+                    let pal = theme::p();
+                    let (mark, _) =
+                        ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
+                    ui.painter()
+                        .rect_filled(mark, egui::Rounding::same(11.0), pal.accent);
+                    ui.painter().text(
+                        mark.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "LA",
+                        egui::FontId::proportional(14.0),
+                        egui::Color32::WHITE,
+                    );
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new("LastActivity")
+                                    .size(19.0)
+                                    .strong()
+                                    .color(pal.text),
+                            );
+                            theme::pill(ui, &format!("v{}", crate::VERSION), pal.accent);
+                        });
+                        ui.label(
+                            egui::RichText::new(t(
+                                "本机活动汇总 · 多数据源取证",
+                                "Local activity forensics · multi-source",
+                            ))
+                            .size(11.0)
+                            .color(pal.text_faint),
+                        );
                     });
 
-                let source_text = if self.source_filter.is_empty() {
-                    t("全部来源", "All sources").to_string()
-                } else {
-                    i18n::source_label(&self.source_filter)
-                };
-                egui::ComboBox::from_id_salt("source")
-                    .selected_text(source_text)
-                    .width(130.0)
-                    .show_ui(ui, |ui| {
-                        if ui.selectable_label(self.source_filter.is_empty(), t("全部来源", "All sources")).clicked() {
-                            self.source_filter.clear();
-                            self.dirty = true;
-                        }
-                        let mut counts = self.counts_by_source();
-                        counts.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
-                        for (name, _group, count) in counts {
-                            let label = format!("{}（{}）", i18n::source_label(&name), count);
-                            if ui
-                                .selectable_label(self.source_filter == name, label)
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            window_buttons(ui, ctx);
+                            ui.add_space(4.0);
+                            let lang = if i18n::is_english() { "中文" } else { "EN" };
+                            if theme::ghost_button(ui, lang).clicked() {
+                                i18n::toggle();
+                                self.status.clear();
+                            }
+                            let theme_label = if theme::is_dark() {
+                                t("浅色", "Light")
+                            } else {
+                                t("深色", "Dark")
+                            };
+                            if theme::soft_button(ui, theme_label)
+                                .on_hover_text(t(
+                                    "切换深色 / 浅色玻璃",
+                                    "Toggle dark / light glass",
+                                ))
                                 .clicked()
                             {
-                                self.source_filter = name.clone();
-                                self.dirty = true;
+                                theme::set_dark(!theme::is_dark());
+                                theme::apply(ctx);
                             }
-                        }
+                            if theme::primary_button(ui, t("重新扫描", "Rescan"))
+                                .on_hover_text(t(
+                                    "重新采集全部数据源",
+                                    "Collect every source again",
+                                ))
+                                .clicked()
+                            {
+                                self.rescan(ctx);
+                            }
+                            if theme::ghost_button(ui, "CSV")
+                                .on_hover_text(t("导出当前结果 CSV", "Export current rows as CSV"))
+                                .clicked()
+                            {
+                                self.export("csv");
+                            }
+                            if theme::ghost_button(ui, "JSON")
+                                .on_hover_text(t("导出当前结果 JSON", "Export current rows as JSON"))
+                                .clicked()
+                            {
+                                self.export("json");
+                            }
+                            if self.scanning {
+                                ui.spinner();
+                                ui.label(
+                                    egui::RichText::new(t("正在采集…", "Scanning…"))
+                                        .size(11.5)
+                                        .color(theme::p().amber),
+                                );
+                            }
+                        },
+                    );
+                });
+            });
+
+        // ------------------------------------------------ 搜索与下拉筛选
+        egui::TopBottomPanel::top("toolbar")
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(10.0, 2.0)))
+            .show(ctx, |ui| {
+                theme::card(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    egui::Frame::none()
+                        .fill(theme::p().field_fill)
+                        .stroke(egui::Stroke::new(1.0, theme::p().field_stroke))
+                        .rounding(egui::Rounding::same(theme::PILL))
+                        .inner_margin(egui::Margin::symmetric(12.0, 5.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                theme::search_icon(ui, theme::p().text_faint);
+                                let hint = t(
+                                    "搜索 程序 / 路径 / 域名 / 事件",
+                                    "Search program / path / domain / event",
+                                );
+                                if ui
+                                    .add(
+                                        egui::TextEdit::singleline(&mut self.query)
+                                            .hint_text(hint)
+                                            .desired_width(266.0)
+                                            .frame(false),
+                                    )
+                                    .changed()
+                                {
+                                    self.dirty = true;
+                                }
+                                if !self.query.is_empty() && ui.small_button("✕").clicked() {
+                                    self.query.clear();
+                                    self.dirty = true;
+                                }
+                            });
+                        });
+
+                    ui.add_space(4.0);
+                    ui.scope(|ui| {
+                        ui.spacing_mut().button_padding = egui::vec2(11.0, 6.0);
+                        // 下拉框改成胶囊描边，去掉默认灰底
+                        let pal = theme::p();
+                        let pill = egui::Rounding::same(theme::PILL);
+                        let v = ui.visuals_mut();
+                        v.widgets.inactive.bg_fill = pal.card;
+                        v.widgets.inactive.weak_bg_fill = pal.card;
+                        v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pal.line);
+                        v.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, pal.text_dim);
+                        v.widgets.inactive.rounding = pill;
+                        v.widgets.hovered.bg_fill = pal.row_hover;
+                        v.widgets.hovered.weak_bg_fill = pal.row_hover;
+                        v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, pal.accent_soft);
+                        v.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, pal.text);
+                        v.widgets.hovered.rounding = pill;
+                        v.widgets.active.bg_fill = pal.row_hover;
+                        v.widgets.active.weak_bg_fill = pal.row_hover;
+                        v.widgets.active.bg_stroke = egui::Stroke::new(1.0, pal.accent);
+                        v.widgets.active.fg_stroke = egui::Stroke::new(1.0, pal.text);
+                        v.widgets.active.rounding = pill;
+                        v.widgets.open.bg_fill = pal.row_hover;
+                        v.widgets.open.weak_bg_fill = pal.row_hover;
+                        v.widgets.open.bg_stroke = egui::Stroke::new(1.0, pal.accent_soft);
+                        v.widgets.open.rounding = pill;
+                        let range_text = TIME_RANGES
+                            .iter()
+                            .find(|(days, _, _)| *days == self.days)
+                            .map(|(_, zh, en)| if i18n::is_english() { *en } else { *zh })
+                            .unwrap_or("全部时间");
+                        egui::ComboBox::from_id_salt("range")
+                            .selected_text(egui::RichText::new(range_text).size(12.0))
+                            .width(108.0)
+                            .show_ui(ui, |ui| {
+                                for (days, zh, en) in TIME_RANGES {
+                                    let text = if i18n::is_english() { en } else { zh };
+                                    if ui.selectable_label(self.days == days, text).clicked() {
+                                        self.days = days;
+                                        self.dirty = true;
+                                    }
+                                }
+                            });
+
+                        let source_text = if self.source_filter.is_empty() {
+                            t("全部来源", "All sources").to_string()
+                        } else {
+                            i18n::source_label(&self.source_filter)
+                        };
+                        egui::ComboBox::from_id_salt("source")
+                            .selected_text(egui::RichText::new(source_text).size(12.0))
+                            .width(126.0)
+                            .show_ui(ui, |ui| {
+                                if ui
+                                    .selectable_label(
+                                        self.source_filter.is_empty(),
+                                        t("全部来源", "All sources"),
+                                    )
+                                    .clicked()
+                                {
+                                    self.source_filter.clear();
+                                    self.dirty = true;
+                                }
+                                let mut counts = self.counts_by_source();
+                                counts.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+                                for (name, _group, count) in counts {
+                                    let label =
+                                        format!("{}（{}）", i18n::source_label(&name), count);
+                                    if ui
+                                        .selectable_label(self.source_filter == name, label)
+                                        .clicked()
+                                    {
+                                        self.source_filter = name.clone();
+                                        self.dirty = true;
+                                    }
+                                }
+                            });
+
+                        let kind_text = if self.kind_filter.is_empty() {
+                            t("全部类型", "All kinds").to_string()
+                        } else {
+                            i18n::kind_label(&self.kind_filter)
+                        };
+                        egui::ComboBox::from_id_salt("kind")
+                            .selected_text(egui::RichText::new(kind_text).size(12.0))
+                            .width(132.0)
+                            .show_ui(ui, |ui| {
+                                if ui
+                                    .selectable_label(
+                                        self.kind_filter.is_empty(),
+                                        t("全部类型", "All kinds"),
+                                    )
+                                    .clicked()
+                                {
+                                    self.kind_filter.clear();
+                                    self.dirty = true;
+                                }
+                                for (kind, count) in self.counts_by_kind() {
+                                    let label =
+                                        format!("{}（{}）", i18n::kind_label(&kind), count);
+                                    if ui.selectable_label(self.kind_filter == kind, label).clicked()
+                                    {
+                                        self.kind_filter = kind.clone();
+                                        self.dirty = true;
+                                    }
+                                }
+                            });
                     });
 
-                let kind_text = if self.kind_filter.is_empty() {
-                    t("全部类型", "All kinds").to_string()
-                } else {
-                    i18n::kind_label(&self.kind_filter)
-                };
-                egui::ComboBox::from_id_salt("kind")
-                    .selected_text(kind_text)
-                    .width(140.0)
-                    .show_ui(ui, |ui| {
-                        if ui
-                            .selectable_label(self.kind_filter.is_empty(), t("全部类型", "All kinds"))
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if let Some(day) = self.day_filter.clone() {
+                                if theme::pill(ui, &format!("✕  {day}"), theme::p().amber)
+                                    .on_hover_text(t(
+                                        "取消这一天的时间筛选",
+                                        "Clear the day filter",
+                                    ))
+                                    .clicked()
+                                {
+                                    self.day_filter = None;
+                                    self.dirty = true;
+                                }
+                            }
+                            theme::hint(
+                                ui,
+                                &format!(
+                                    "{} {}",
+                                    self.visible.len(),
+                                    t("条命中", "matches")
+                                ),
+                            );
+                        },
+                    );
+                });
+                });
+            });
+
+        // ------------------------------------------------ 快捷视图
+        egui::TopBottomPanel::top("views")
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(10.0, 0.0)))
+            .show(ctx, |ui| {
+                theme::card(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    for chip in [
+                        Chip::All,
+                        Chip::Run,
+                        Chip::Open,
+                        Chip::Alert,
+                        Chip::Driver,
+                        Chip::Maint,
+                    ] {
+                        if theme::chip(ui, self.chip == chip, chip.label(), Some(self.chip_count(chip)))
                             .clicked()
                         {
-                            self.kind_filter.clear();
+                            self.chip = chip;
+                            self.selected = None;
                             self.dirty = true;
                         }
-                        for (kind, count) in self.counts_by_kind() {
-                            let label = format!("{}（{}）", i18n::kind_label(&kind), count);
-                            if ui.selectable_label(self.kind_filter == kind, label).clicked() {
-                                self.kind_filter = kind.clone();
-                                self.dirty = true;
-                            }
-                        }
-                    });
-
-                ui.separator();
-                let hint = t("搜索：程序 / 路径 / 域名 / 事件", "Search: program / path / domain / event");
-                if ui
-                    .add(
-                        egui::TextEdit::singleline(&mut self.query)
-                            .hint_text(hint)
-                            .desired_width(240.0),
-                    )
-                    .changed()
-                {
-                    self.dirty = true;
-                }
-                if !self.query.is_empty() && ui.button("✕").clicked() {
-                    self.query.clear();
-                    self.dirty = true;
-                }
-                if self.day_filter.is_some() {
-                    let day = self.day_filter.clone().unwrap_or_default();
-                    if ui
-                        .button(format!("{} {}", t("仅看", "Only"), day))
-                        .on_hover_text(t("点击取消日期筛选", "Click to clear the day filter"))
-                        .clicked()
-                    {
-                        self.day_filter = None;
-                        self.dirty = true;
                     }
-                }
-            });
-            ui.add_space(2.0);
-        });
-
-        egui::SidePanel::left("tree")
-            .resizable(true)
-            .default_width(236.0)
-            .show(ctx, |ui| {
-                ui.add_space(4.0);
-                ui.label(egui::RichText::new(t("数据源", "Data sources")).strong());
-                let mut changed = false;
-                if ui
-                    .selectable_label(
-                        self.source_filter.is_empty(),
-                        format!("{}（{}）", t("全部记录", "All records"), self.total()),
-                    )
-                    .clicked()
-                {
-                    self.source_filter.clear();
-                    changed = true;
-                }
-                if ui
-                    .selectable_label(
-                        self.chip == Chip::Alert,
-                        format!("{}（{}）", t("告警", "Alerts"), self.alerts.len()),
-                    )
-                    .clicked()
-                {
-                    self.chip = Chip::Alert;
-                    changed = true;
-                }
-                ui.separator();
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    let counts = self.counts_by_source();
-                    for group in ["用户行为", "系统事件", "设备与系统"] {
-                        let items: Vec<&(String, String, usize)> =
-                            counts.iter().filter(|(_, g, _)| g == group).collect();
-                        if items.is_empty() {
-                            continue;
-                        }
-                        let total: usize = items.iter().map(|(_, _, c)| *c).sum();
-                        egui::CollapsingHeader::new(format!(
-                            "{}（{}）",
-                            i18n::group_label(group),
-                            total
-                        ))
-                        .default_open(true)
-                        .show(ui, |ui| {
-                            for (name, _g, count) in items {
-                                let label =
-                                    format!("{}  {}", i18n::source_label(name), count);
-                                if ui
-                                    .selectable_label(self.source_filter == *name, label)
-                                    .clicked()
-                                {
-                                    self.source_filter = name.clone();
-                                    if self.chip == Chip::Alert {
-                                        self.chip = Chip::All;
-                                    }
-                                    changed = true;
-                                }
-                            }
-                        });
-                    }
+                    ui.add_space(6.0);
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            theme::hint(
+                                ui,
+                                t(
+                                    "快捷键：↑ ↓ 逐条查看 · 点列头可拖拽调宽",
+                                    "↑ ↓ to walk rows · drag a header edge to resize",
+                                ),
+                            );
+                        },
+                    );
                 });
-                if changed {
-                    self.selected = None;
-                    self.dirty = true;
-                }
-            });
-
-        // 详情放在右侧常驻显示：以前塞在底部，窗口一矮就被压成一条提示线，看起来像"没有详情"
-        egui::SidePanel::right("detail")
-            .resizable(true)
-            .default_width(340.0)
-            .min_width(260.0)
-            .max_width(430.0)
-            .show(ctx, |ui| {
-                ui.add_space(4.0);
-                match self.current_event() {
-                    None => {
-                        ui.label(egui::RichText::new(t("详情", "Detail")).strong());
-                        ui.add_space(4.0);
-                        ui.weak(t(
-                            "选中一条记录，这里显示它的全部字段与判定依据",
-                            "Select a record to see every field and its evidence here",
-                        ));
-                    }
-                    Some(ev) => {
-                        let pairs = ev.detail_pairs();
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(t("详情", "Detail")).strong());
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui
-                                    .small_button(t("复制", "Copy"))
-                                    .on_hover_text(t("复制本条全部字段", "Copy all fields of this record"))
-                                    .clicked()
-                                {
-                                    let mut buf = String::new();
-                                    for (k, v) in &pairs {
-                                        buf.push_str(&format!("{}: {}\n", i18n::field_label(k), v));
-                                    }
-                                    ui.ctx().copy_text(buf);
-                                }
-                            });
-                        });
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{} · {}",
-                                i18n::source_label(ev.source),
-                                i18n::kind_label(&ev.kind)
-                            ))
-                            .strong(),
-                        );
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{} · {}",
-                                i18n::precision_label(&ev.precision_text()),
-                                ev.time_text()
-                            ))
-                            .weak()
-                            .small(),
-                        );
-                        ui.separator();
-                        let wrap_w = (ui.available_width() - 8.0).max(180.0);
-                        egui::ScrollArea::vertical()
-                            .id_salt("detail-scroll")
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                ui.set_max_width(wrap_w);
-                                for (key, value) in pairs {
-                                    ui.label(
-                                        egui::RichText::new(i18n::field_label(&key))
-                                            .weak()
-                                            .small(),
-                                    );
-                                    // 长路径必须换行，否则会把整个侧栏撑宽、把表格挤成三列
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(value).small().monospace(),
-                                        )
-                                        .wrap(),
-                                    );
-                                    ui.add_space(4.0);
-                                }
-                            });
-                    }
-                }
-            });
-
-        egui::TopBottomPanel::bottom("status").exact_height(24.0).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                let approx = self.events.iter().filter(|e| e.approx).count();
-                let high = self.alerts.iter().filter(|a| a.kind == HIGH).count();
-                let text = if i18n::is_english() {
-                    format!(
-                        "{} of {} shown · {} sources · {:.2}s · {} alerts ({} high) · {} approximate",
-                        self.visible.len(),
-                        self.total(),
-                        self.reports.len(),
-                        self.elapsed,
-                        self.alerts.len(),
-                        high,
-                        approx
-                    )
-                } else {
-                    format!(
-                        "显示 {} / 共 {} 条 · {} 个数据源 · 耗时 {:.2}s · 告警 {}（高危 {}）· 近似时间 {} 条",
-                        self.visible.len(),
-                        self.total(),
-                        self.reports.len(),
-                        self.elapsed,
-                        self.alerts.len(),
-                        high,
-                        approx
-                    )
-                };
-                ui.label(egui::RichText::new(text).small().weak());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !self.status.is_empty() {
-                        ui.label(egui::RichText::new(&self.status).small().weak());
-                    }
-                    if self.scanning {
-                        ui.label(egui::RichText::new(t("采集中…", "Collecting…")).small().weak());
-                    }
                 });
             });
-        });
 
+        // ------------------------------------------------ 底部状态栏
+        egui::TopBottomPanel::bottom("status")
+            .exact_height(28.0)
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(20.0, 4.0)))
+            .show(ctx, |ui| {
+                ui.horizontal_centered(|ui| {
+                    let approx = self.events.iter().filter(|e| e.approx).count();
+                    let high = self.alerts.iter().filter(|a| a.kind == HIGH).count();
+                    let stats = [
+                        (
+                            format!("{} / {}", self.visible.len(), self.total()),
+                            theme::p().accent,
+                        ),
+                        (
+                            format!("{} {}", self.reports.len(), t("个数据源", "sources")),
+                            theme::p().text_dim,
+                        ),
+                        (format!("{:.2}s", self.elapsed), theme::p().text_dim),
+                        (
+                            format!("{} {}（{}）", t("告警", "alerts"), self.alerts.len(), high),
+                            if high > 0 { theme::p().red } else { theme::p().amber },
+                        ),
+                        (
+                            format!("{} {}", approx, t("条近似时间", "approx")),
+                            theme::p().text_faint,
+                        ),
+                    ];
+                    for (i, (text, color)) in stats.iter().enumerate() {
+                        if i > 0 {
+                            ui.label(
+                                egui::RichText::new("·")
+                                    .size(11.0)
+                                    .color(theme::p().text_faint),
+                            );
+                        }
+                        ui.label(egui::RichText::new(text).size(11.0).monospace().color(*color));
+                    }
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if !self.status.is_empty() {
+                                ui.label(
+                                    egui::RichText::new(&self.status)
+                                        .size(11.0)
+                                        .color(theme::p().green),
+                                );
+                            }
+                            if self.scanning {
+                                ui.label(
+                                    egui::RichText::new(t("采集中…", "Collecting…"))
+                                        .size(11.0)
+                                        .color(theme::p().amber),
+                                );
+                            }
+                        },
+                    );
+                });
+            });
+
+        // ------------------------------------------------ 时间轴（整宽）
         egui::TopBottomPanel::bottom("timeline")
-            .resizable(false)
-            .exact_height(112.0)
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(10.0, 2.0)))
             .show(ctx, |ui| {
+                theme::card(ui, |ui| {
                 let hist = self.day_histogram();
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(t("时间轴", "Timeline")).strong().small());
+                    theme::card_title(ui, t("时间轴", "Timeline"));
                     if let (Some(first), Some(last)) = (hist.first(), hist.last()) {
-                        ui.weak(format!("{} → {}", first.0, last.0));
+                        theme::hint(ui, &format!("{}  →  {}", first.0, last.0));
                     }
-                    ui.weak(t("点柱子筛选那一天", "Click a bar to filter that day"));
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            theme::hint(
+                                ui,
+                                t("点柱子按天筛选", "Click a bar to filter that day"),
+                            );
+                        },
+                    );
                 });
                 if hist.is_empty() {
-                    ui.weak(t("没有带时间的记录", "No records with a timestamp"));
+                    theme::hint(ui, t("没有带时间的记录", "No records with a timestamp"));
                     return;
                 }
                 let max = hist.iter().map(|(_, c)| *c).max().unwrap_or(1).max(1);
-                let bar_w = 14.0;
-                let width = (hist.len() as f32 * (bar_w + 2.0)).max(ui.available_width());
+                let full = ui.available_width();
+                let n = hist.len() as f32;
+                let slot = (full / n).clamp(4.0, 30.0);
+                let bar_w = (slot - 2.0).clamp(3.0, 26.0);
+                let width = (n * slot).max(full);
                 egui::ScrollArea::horizontal()
                     .id_salt("timeline-scroll")
                     .show(ui, |ui| {
-                        let (rect, response) = ui.allocate_exact_size(
-                            egui::vec2(width, 74.0),
-                            egui::Sense::click(),
-                        );
+                        let (rect, response) =
+                            ui.allocate_exact_size(egui::vec2(width, 62.0), egui::Sense::click());
                         let painter = ui.painter_at(rect);
-                        let mut hit: Option<String> = None;
+                        painter.hline(
+                            rect.x_range(),
+                            rect.bottom() - 0.5,
+                            egui::Stroke::new(1.0, theme::p().line),
+                        );
+                        let hover_x = response.hover_pos().map(|p| p.x);
                         for (i, (day, count)) in hist.iter().enumerate() {
-                            let h = (68.0 * ((*count as f32) / (max as f32)).sqrt()).max(3.0);
-                            let x = rect.left() + i as f32 * (bar_w + 2.0);
+                            let h = (56.0 * ((*count as f32) / (max as f32)).sqrt()).max(2.5);
+                            let x = rect.left() + i as f32 * slot;
                             let bar = egui::Rect::from_min_max(
                                 egui::pos2(x, rect.bottom() - h),
                                 egui::pos2(x + bar_w, rect.bottom()),
                             );
                             let active = self.day_filter.as_deref() == Some(day.as_str());
+                            let hovered = hover_x
+                                .map(|hx| hx >= bar.left() - 1.0 && hx <= bar.right() + 1.0)
+                                .unwrap_or(false);
                             let color = if active {
-                                egui::Color32::from_rgb(240, 170, 70)
+                                theme::p().amber
+                            } else if hovered {
+                                theme::p().accent
                             } else {
-                                egui::Color32::from_rgb(90, 130, 190)
+                                let pal = theme::p();
+                                egui::Color32::from_rgba_unmultiplied(
+                                    pal.accent.r(),
+                                    pal.accent.g(),
+                                    pal.accent.b(),
+                                    120,
+                                )
                             };
-                            painter.rect_filled(bar, 2.0, color);
-                            if let Some(pos) = response.hover_pos() {
-                                if bar.expand2(egui::vec2(1.0, 0.0)).contains(pos) {
-                                    hit = Some(format!("{day} · {count}"));
-                                }
+                            painter.rect_filled(bar, egui::Rounding::same(2.0), color);
+                            if active || hovered {
+                                // 顶部再压一道亮边，像玻璃上的高光
+                                painter.rect_filled(
+                                    egui::Rect::from_min_size(
+                                        bar.min,
+                                        egui::vec2(bar.width(), 2.0),
+                                    ),
+                                    egui::Rounding::same(1.0),
+                                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 110),
+                                );
                             }
                         }
                         if let Some(pos) = response.hover_pos() {
-                            let i = ((pos.x - rect.left()) / (bar_w + 2.0)).floor() as isize;
+                            let i = ((pos.x - rect.left()) / slot).floor() as isize;
                             if i >= 0 && (i as usize) < hist.len() {
                                 response.clone().on_hover_text(format!(
                                     "{} · {} {}",
                                     hist[i as usize].0,
                                     hist[i as usize].1,
-                                    t("条", "records")
+                                    t("条记录", "records")
                                 ));
                             }
                         }
                         if response.clicked() {
                             if let Some(pos) = response.interact_pointer_pos() {
-                                let i = ((pos.x - rect.left()) / (bar_w + 2.0)).floor() as isize;
+                                let i = ((pos.x - rect.left()) / slot).floor() as isize;
                                 if i >= 0 && (i as usize) < hist.len() {
                                     let day = hist[i as usize].0.clone();
-                                    self.day_filter = if self.day_filter.as_deref() == Some(&day) {
-                                        None
-                                    } else {
-                                        Some(day)
-                                    };
+                                    self.day_filter =
+                                        if self.day_filter.as_deref() == Some(&day) {
+                                            None
+                                        } else {
+                                            Some(day)
+                                        };
                                     self.selected = None;
                                     self.dirty = true;
                                 }
                             }
                         }
-                        let _ = hit;
                     });
+                });
             });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            let header = [
-                t("时间", "Time"),
-                t("来源", "Source"),
-                t("类型", "Kind"),
-                t("主体", "Subject"),
-                t("路径 / 目标", "Path / target"),
-            ];
-            let rows = self.visible.len();
-            let mut clicked: Option<usize> = None;
-            // 键盘也能选：搜索框没有焦点时，↑/↓ 逐条移动，避免只能靠鼠标
-            let mut scroll_to: Option<usize> = None;
-            if ctx.memory(|m| m.focused().is_none()) && rows > 0 {
-                let step = if ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
-                    1i64
-                } else if ctx.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
-                    -1
-                } else {
-                    0
-                };
-                if step != 0 {
-                    let cur = match self.selected {
-                        Some(i) => i as i64,
-                        None => -1 - step,
-                    };
-                    let next = (cur + step).clamp(0, rows as i64 - 1) as usize;
-                    self.selected = Some(next);
-                    scroll_to = Some(next);
+        // ------------------------------------------------ 左侧数据源
+        egui::SidePanel::left("tree")
+            .resizable(true)
+            .default_width(236.0)
+            .min_width(196.0)
+            .max_width(330.0)
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(4.0, 0.0)))
+            .show(ctx, |ui| {
+                theme::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    theme::card_title(ui, t("类别筛选", "Categories"));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        theme::hint(ui, t("全选", "All"));
+                    });
+                });
+                ui.add_space(6.0);
+                let mut changed = false;
+                if theme::nav_row(
+                    ui,
+                    self.source_filter.is_empty() && self.chip != Chip::Alert,
+                    t("全部记录", "All records"),
+                    self.total(),
+                    0.0,
+                    theme::p().accent,
+                    false,
+                )
+                .clicked()
+                {
+                    self.source_filter.clear();
+                    self.chip = Chip::All;
+                    changed = true;
                 }
-            }
-            let mut builder = TableBuilder::new(ui)
-                .striped(true)
-                .resizable(true)
-                .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-                .column(Column::initial(140.0).at_least(120.0))
-                .column(Column::initial(72.0).at_least(60.0))
-                .column(Column::initial(92.0).at_least(72.0))
-                .column(Column::initial(190.0).at_least(110.0))
-                .column(Column::remainder().at_least(200.0));
-            if let Some(row) = scroll_to {
-                builder = builder.scroll_to_row(row, Some(egui::Align::Center));
-            }
-            builder
-                .header(22.0, |mut head| {
-                    for title in header {
-                        head.col(|ui| {
-                            ui.label(egui::RichText::new(title).strong());
-                        });
-                    }
-                })
-                .body(|body| {
-                    body.rows(22.0, rows, |mut row| {
-                        let idx = row.index();
-                        row.set_selected(self.selected == Some(idx));
-                        let Some(pos) = self.visible.get(idx) else { return };
-                        let pool = if self.chip == Chip::Alert {
-                            &self.alerts
-                        } else {
-                            &self.events
-                        };
-                        let Some(ev) = pool.get(*pos) else { return };
-                        let cells = [
-                            ev.time_text(),
-                            i18n::source_label(ev.source),
-                            i18n::kind_label(&ev.kind),
-                            ev.name.clone(),
-                            ev.target.clone(),
-                        ];
-                        for (i, text) in cells.into_iter().enumerate() {
-                            row.col(|ui| {
-                                let rich = if i == 2 {
-                                    let color = match ev.kind.as_str() {
-                                        HIGH => egui::Color32::from_rgb(230, 110, 110),
-                                        "注意" => egui::Color32::from_rgb(230, 190, 100),
-                                        "提示" => egui::Color32::from_rgb(120, 180, 220),
-                                        _ => ui.visuals().text_color(),
-                                    };
-                                    egui::RichText::new(text).color(color)
-                                } else {
-                                    egui::RichText::new(text)
-                                };
-                                let resp = ui.add(
-                                    egui::Label::new(rich)
-                                        .truncate()
-                                        .sense(egui::Sense::click()),
-                                );
-                                // 每个单元格自己吃点击：之前只靠整行 response，点在文字上没反应
-                                if resp.clicked() {
-                                    clicked = Some(idx);
+                if theme::nav_row(
+                    ui,
+                    self.chip == Chip::Alert,
+                    t("告警", "Alerts"),
+                    self.alerts.len(),
+                    0.0,
+                    theme::p().red,
+                    false,
+                )
+                .clicked()
+                {
+                    self.chip = Chip::Alert;
+                    // 进告警视图时清掉来源筛选，否则会很可能是空列表
+                    self.source_filter.clear();
+                    changed = true;
+                }
+                ui.add_space(8.0);
+                ui.painter().hline(
+                    ui.available_rect_before_wrap().x_range(),
+                    ui.cursor().top(),
+                    egui::Stroke::new(1.0, theme::p().line_soft),
+                );
+                ui.add_space(8.0);
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let counts = self.counts_by_source();
+                        for group in ["用户行为", "系统事件", "设备与系统"] {
+                            let items: Vec<&(String, String, usize)> =
+                                counts.iter().filter(|(_, g, _)| g == group).collect();
+                            if items.is_empty() {
+                                continue;
+                            }
+                            let total: usize = items.iter().map(|(_, _, c)| *c).sum();
+                            let header = format!("{}  {}", i18n::group_label(group), total);
+                            egui::CollapsingHeader::new(
+                                egui::RichText::new(header).size(11.5).color(theme::group_color(group)),
+                            )
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                for (i, (name, g, count)) in items.into_iter().enumerate() {
+                                    if theme::nav_row(
+                                        ui,
+                                        self.source_filter == *name,
+                                        i18n::source_label(name).as_str(),
+                                        *count,
+                                        2.0,
+                                        theme::source_color(name),
+                                        i % 2 == 1,
+                                    )
+                                    .clicked()
+                                    {
+                                        self.source_filter = name.clone();
+                                        // 点数据源 = 看这个源的全部记录，所以把视图胶囊切回「全部」，
+                                        // 否则「运行程序」∩「浏览器」这类交集很容易是空的
+                                        self.chip = Chip::All;
+                                        changed = true;
+                                    }
                                 }
                             });
                         }
-                        if row.response().clicked() {
-                            clicked = Some(idx);
+                        ui.add_space(14.0);
+                    });
+                if changed {
+                    self.selected = None;
+                    self.dirty = true;
+                }
+                });
+            });
+
+        // ------------------------------------------------ 右侧详情
+        egui::SidePanel::right("detail")
+            .resizable(true)
+            .default_width(352.0)
+            .min_width(288.0)
+            .max_width(460.0)
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(4.0, 0.0)))
+            .show(ctx, |ui| {
+                theme::card(ui, |ui| {
+                let mut copy_buf: Option<String> = None;
+                ui.horizontal(|ui| {
+                    theme::card_title(ui, t("记录详情", "Detail"));
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if self.current_event().is_some()
+                                && theme::ghost_button(ui, t("复制", "Copy"))
+                                    .on_hover_text(t(
+                                        "复制本条全部字段",
+                                        "Copy every field of this record",
+                                    ))
+                                    .clicked()
+                            {
+                                if let Some(ev) = self.current_event() {
+                                    let mut buf = String::new();
+                                    for (k, v) in ev.detail_pairs() {
+                                        buf.push_str(&format!(
+                                            "{}: {}\n",
+                                            i18n::field_label(&k),
+                                            v
+                                        ));
+                                    }
+                                    copy_buf = Some(buf);
+                                }
+                            }
+                        },
+                    );
+                });
+                ui.add_space(6.0);
+
+                match self.current_event() {
+                    None => {
+                        theme::inner_panel(ui, |ui| {
+                            theme::hint(
+                                ui,
+                                t(
+                                    "选中一条记录，这里显示它的全部字段与判定依据。",
+                                    "Select a record to see every field and its evidence here.",
+                                ),
+                            );
+                        });
+                    }
+                    Some(ev) => {
+                        let source = i18n::source_label(ev.source).to_string();
+                        let kind = i18n::kind_label(&ev.kind).to_string();
+                        let color = theme::kind_color(&ev.kind);
+                        let pairs = ev.detail_pairs();
+                        let time_text = ev.time_text();
+                        let precision = i18n::precision_label(&ev.precision_text()).to_string();
+                        let name = ev.name.clone();
+                        let target = ev.target.clone();
+                        let summary = ev.detail.clone();
+
+                        theme::inner_panel(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                theme::pill_outline(ui, &source, theme::source_color(ev.source));
+                                theme::pill_outline(ui, &kind, color);
+                            });
+                            ui.add_space(8.0);
+                            ui.label(
+                                egui::RichText::new(&time_text)
+                                    .size(24.0)
+                                    .monospace()
+                                    .strong()
+                                    .color(theme::p().text),
+                            );
+                            ui.label(
+                                egui::RichText::new(&precision)
+                                    .size(10.5)
+                                    .color(theme::p().amber.gamma_multiply(0.9)),
+                            );
+                        });
+                        ui.add_space(8.0);
+                        let wrap_w = (ui.available_width() - 6.0).max(180.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("detail-scroll")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.set_max_width(wrap_w);
+                                theme::inner_panel(ui, |ui| {
+                                    theme::field(ui, &i18n::field_label("主体"), &name, false);
+                                    theme::field(
+                                        ui,
+                                        &i18n::field_label("路径 / 目标"),
+                                        if target.is_empty() { "—" } else { &target },
+                                        true,
+                                    );
+                                    theme::field(
+                                        ui,
+                                        &i18n::field_label("摘要"),
+                                        if summary.is_empty() { "—" } else { &summary },
+                                        false,
+                                    );
+                                    for (key, value) in pairs {
+                                        // 时间、主体、路径、摘要在上面已经用大字号展示过
+                                        if matches!(
+                                            key.as_str(),
+                                            "时间" | "时间精度" | "主体" | "路径 / 目标" | "摘要"
+                                        ) {
+                                            continue;
+                                        }
+                                        theme::field(ui, &i18n::field_label(&key), &value, false);
+                                    }
+                                });
+                            });
+                    }
+                }
+
+                if let Some(buf) = copy_buf {
+                    ui.ctx().copy_text(buf);
+                }
+                });
+            });
+
+        // ------------------------------------------------ 主表格
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(4.0, 0.0)))
+            .show(ctx, |ui| {
+                theme::card(ui, |ui| {
+                let header = [
+                    t("时间", "Time"),
+                    t("来源", "Source"),
+                    t("类型", "Kind"),
+                    t("主体", "Subject"),
+                    t("路径 / 目标", "Path / target"),
+                ];
+                let rows = self.visible.len();
+                if rows == 0 {
+                    // 把"到底是哪个条件把结果筛没了"直接写出来，并给一键清除
+                    let mut conds: Vec<String> = Vec::new();
+                    if self.chip != Chip::All {
+                        conds.push(format!(
+                            "{}「{}」",
+                            t("视图", "View"),
+                            self.chip.label()
+                        ));
+                    }
+                    if !self.source_filter.is_empty() {
+                        conds.push(format!(
+                            "{}「{}」",
+                            t("来源", "Source"),
+                            i18n::source_label(&self.source_filter)
+                        ));
+                    }
+                    if !self.kind_filter.is_empty() {
+                        conds.push(format!(
+                            "{}「{}」",
+                            t("类型", "Kind"),
+                            i18n::kind_label(&self.kind_filter)
+                        ));
+                    }
+                    if !self.query.is_empty() {
+                        conds.push(format!("{}「{}」", t("搜索", "Search"), self.query));
+                    }
+                    if self.days > 0 {
+                        conds.push(format!("{} {}d", t("时间", "Range"), self.days));
+                    }
+                    if let Some(day) = &self.day_filter {
+                        conds.push(format!("{} {}", t("日期", "Day"), day));
+                    }
+                    let why = conds.join(" · ");
+                    let mut cleared = false;
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(56.0);
+                        ui.label(
+                            egui::RichText::new(t("当前条件下没有记录", "No records match"))
+                                .size(14.0)
+                                .color(theme::p().text_dim),
+                        );
+                        if !why.is_empty() {
+                            theme::hint(
+                                ui,
+                                &format!("{}：{}", t("生效中的条件", "Active filters"), why),
+                            );
+                        }
+                        theme::hint(
+                            ui,
+                            t(
+                                "试试切回「全部」视图、清空搜索词或调整时间范围",
+                                "Try switching back to All, clearing the search, or widening the range",
+                            ),
+                        );
+                        ui.add_space(10.0);
+                        if theme::primary_button(ui, t("清除全部筛选", "Clear filters")).clicked() {
+                            cleared = true;
                         }
                     });
+                    if cleared {
+                        self.chip = Chip::All;
+                        self.source_filter.clear();
+                        self.kind_filter.clear();
+                        self.query.clear();
+                        self.day_filter = None;
+                        self.days = 0;
+                        self.selected = None;
+                        self.dirty = true;
+                        self.rebuild();
+                    }
+                    return;
+                }
+                let mut clicked: Option<usize> = None;
+                // 键盘也能选：搜索框没有焦点时，↑/↓ 逐条移动
+                let mut scroll_to: Option<usize> = None;
+                if ctx.memory(|m| m.focused().is_none()) && rows > 0 {
+                    let step = if ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
+                        1i64
+                    } else if ctx.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
+                        -1
+                    } else {
+                        0
+                    };
+                    if step != 0 {
+                        let cur = match self.selected {
+                            Some(i) => i as i64,
+                            None => -1 - step,
+                        };
+                        let next = (cur + step).clamp(0, rows as i64 - 1) as usize;
+                        self.selected = Some(next);
+                        scroll_to = Some(next);
+                    }
+                }
+                // 表格默认会画列分隔线，这里压到几乎看不见，靠留白分列
+                ui.visuals_mut().widgets.noninteractive.bg_stroke =
+                    egui::Stroke::new(1.0, egui::Color32::TRANSPARENT);
+                // 行分隔线用外层画笔，逐行补一条极浅的线
+                let mut builder = TableBuilder::new(ui)
+                    .striped(true)
+                    .resizable(true)
+                    .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+                    .column(Column::initial(146.0).at_least(124.0))
+                    .column(Column::initial(74.0).at_least(62.0))
+                    .column(Column::initial(96.0).at_least(78.0))
+                    .column(Column::initial(190.0).at_least(110.0))
+                    .column(Column::remainder().at_least(200.0));
+                if let Some(row) = scroll_to {
+                    builder = builder.scroll_to_row(row, Some(egui::Align::Center));
+                }
+                builder
+                    .header(theme::HEAD_H, |mut head| {
+                        for title in header {
+                            head.col(|ui| {
+                                let rect = ui.max_rect().expand2(egui::vec2(8.0, 3.0));
+                                ui.painter().rect_filled(rect, 0.0, theme::p().head_bg);
+                                ui.painter().hline(
+                                    rect.x_range(),
+                                    rect.bottom() - 0.5,
+                                    egui::Stroke::new(1.0, theme::p().line_soft),
+                                );
+                                ui.label(
+                                    egui::RichText::new(title)
+                                        .size(11.0)
+                                        .color(theme::p().text_faint),
+                                );
+                            });
+                        }
+                    })
+                    .body(|body| {
+                        body.rows(theme::ROW_H, rows, |mut row| {
+                            let idx = row.index();
+                            row.set_selected(self.selected == Some(idx));
+                            let Some(pos) = self.visible.get(idx) else {
+                                return;
+                            };
+                            let pool = if self.chip == Chip::Alert {
+                                &self.alerts
+                            } else {
+                                &self.events
+                            };
+                            let Some(ev) = pool.get(*pos) else {
+                                return;
+                            };
+                            let selected = self.selected == Some(idx);
+                            let texts = [
+                                ev.time_text(),
+                                i18n::source_label(ev.source).to_string(),
+                                i18n::kind_label(&ev.kind).to_string(),
+                                ev.name.clone(),
+                                ev.target.clone(),
+                            ];
+                            let kind_color = theme::kind_color(&ev.kind);
+                            let src_color = theme::source_color(ev.source);
+                            for (i, text) in texts.into_iter().enumerate() {
+                                row.col(|ui| {
+                                    let resp = match i {
+                                        0 => ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(text)
+                                                    .size(11.5)
+                                                    .monospace()
+                                                    .color(if selected {
+                                                        theme::p().accent
+                                                    } else {
+                                                        theme::p().text_dim
+                                                    }),
+                                            )
+                                            .truncate()
+                                            .sense(egui::Sense::click()),
+                                        ),
+                                        1 => ui
+                                            .horizontal(|ui| {
+                                                ui.spacing_mut().item_spacing.x = 6.0;
+                                                let (dot, _) = ui.allocate_exact_size(
+                                                    egui::vec2(7.0, 7.0),
+                                                    egui::Sense::hover(),
+                                                );
+                                                ui.painter().circle_filled(
+                                                    dot.center(),
+                                                    3.4,
+                                                    src_color,
+                                                );
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        egui::RichText::new(text)
+                                                            .size(11.5)
+                                                            .color(src_color),
+                                                    )
+                                                    .truncate()
+                                                    .sense(egui::Sense::click()),
+                                                )
+                                            })
+                                            .inner,
+                                        2 => theme::pill(ui, &text, kind_color),
+                                        3 => ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(text)
+                                                    .size(12.0)
+                                                    .color(theme::p().text),
+                                            )
+                                            .truncate()
+                                            .sense(egui::Sense::click()),
+                                        ),
+                                        _ => ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(text)
+                                                    .size(11.0)
+                                                    .monospace()
+                                                    .color(theme::p().text_faint),
+                                            )
+                                            .truncate()
+                                            .sense(egui::Sense::click()),
+                                        ),
+                                    };
+                                    if resp.clicked() {
+                                        clicked = Some(idx);
+                                    }
+                                });
+                            }
+                            if row.response().clicked() {
+                                clicked = Some(idx);
+                            }
+                        });
+                    });
+                if let Some(idx) = clicked {
+                    self.selected = Some(idx);
+                }
                 });
-            if let Some(idx) = clicked {
-                self.selected = Some(idx);
+            });
+    }
+}
+
+/// 自绘窗口按钮：最小化 / 最大化 / 关闭。图标手绘，避免内置字体缺字形。
+fn window_buttons(ui: &mut egui::Ui, ctx: &egui::Context) {
+    let pal = theme::p();
+    // 从右到左排：关闭 → 最大化 → 最小化
+    for kind in [2u8, 1u8, 0u8] {
+        let (rect, resp) = ui.allocate_exact_size(egui::vec2(30.0, 24.0), egui::Sense::click());
+        let hovered = resp.hovered();
+        let is_close = kind == 2;
+        let bg = if hovered {
+            if is_close {
+                pal.red
+            } else {
+                pal.surface3
             }
-        });
+        } else {
+            egui::Color32::TRANSPARENT
+        };
+        let painter = ui.painter();
+        painter.rect_filled(rect, egui::Rounding::same(8.0), bg);
+        let c = rect.center();
+        let color = if hovered && is_close {
+            egui::Color32::WHITE
+        } else {
+            pal.text_dim
+        };
+        let stroke = egui::Stroke::new(1.4, color);
+        match kind {
+            0 => {
+                painter.hline((c.x - 5.0)..=(c.x + 5.0), c.y, stroke);
+            }
+            1 => {
+                painter.rect_stroke(
+                    egui::Rect::from_center_size(c, egui::vec2(9.5, 9.5)),
+                    egui::Rounding::same(2.0),
+                    stroke,
+                );
+            }
+            _ => {
+                painter.line_segment(
+                    [
+                        egui::pos2(c.x - 4.5, c.y - 4.5),
+                        egui::pos2(c.x + 4.5, c.y + 4.5),
+                    ],
+                    stroke,
+                );
+                painter.line_segment(
+                    [
+                        egui::pos2(c.x + 4.5, c.y - 4.5),
+                        egui::pos2(c.x - 4.5, c.y + 4.5),
+                    ],
+                    stroke,
+                );
+            }
+        }
+        if resp.clicked() {
+            match kind {
+                0 => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
+                1 => {
+                    let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+                }
+                _ => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            }
+        }
+    }
+}
 
-
+/// 没有系统边框，自己判定窗口四边 / 四角，让拖拽能改大小。
+fn window_resize(ctx: &egui::Context) {
+    use egui::{CursorIcon, ViewportCommand};
+    if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
+        return;
+    }
+    let rect = ctx.screen_rect();
+    let Some(pos) = ctx.pointer_hover_pos() else {
+        return;
+    };
+    if !rect.contains(pos) {
+        return;
+    }
+    let m = 5.0;
+    let left = pos.x < rect.left() + m;
+    let right = pos.x > rect.right() - m;
+    let top = pos.y < rect.top() + m;
+    let bottom = pos.y > rect.bottom() - m;
+    if !(left || right || top || bottom) {
+        return;
+    }
+    let (dir, icon) = match (left, right, top, bottom) {
+        (true, _, true, _) => (egui::viewport::ResizeDirection::NorthWest, CursorIcon::ResizeNwSe),
+        (_, true, true, _) => (egui::viewport::ResizeDirection::NorthEast, CursorIcon::ResizeNeSw),
+        (true, _, _, true) => (egui::viewport::ResizeDirection::SouthWest, CursorIcon::ResizeNeSw),
+        (_, true, _, true) => (egui::viewport::ResizeDirection::SouthEast, CursorIcon::ResizeNwSe),
+        (true, _, _, _) => (egui::viewport::ResizeDirection::West, CursorIcon::ResizeHorizontal),
+        (_, true, _, _) => (egui::viewport::ResizeDirection::East, CursorIcon::ResizeHorizontal),
+        (_, _, true, _) => (egui::viewport::ResizeDirection::North, CursorIcon::ResizeVertical),
+        _ => (egui::viewport::ResizeDirection::South, CursorIcon::ResizeVertical),
+    };
+    ctx.set_cursor_icon(icon);
+    if ctx.input(|i| i.pointer.primary_pressed()) {
+        ctx.send_viewport_cmd(ViewportCommand::BeginResize(dir));
     }
 }
 
 pub fn run(initial: ScanResult) -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1280.0, 820.0])
-            .with_min_inner_size([1000.0, 640.0])
+            .with_inner_size([1360.0, 860.0])
+            .with_min_inner_size([1040.0, 660.0])
+            .with_transparent(true)
+            .with_decorations(false)
             .with_title("LastActivity"),
         ..Default::default()
     };
