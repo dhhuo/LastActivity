@@ -791,7 +791,27 @@ impl eframe::App for App {
             ];
             let rows = self.visible.len();
             let mut clicked: Option<usize> = None;
-            TableBuilder::new(ui)
+            // 键盘也能选：搜索框没有焦点时，↑/↓ 逐条移动，避免只能靠鼠标
+            let mut scroll_to: Option<usize> = None;
+            if ctx.memory(|m| m.focused().is_none()) && rows > 0 {
+                let step = if ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
+                    1i64
+                } else if ctx.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
+                    -1
+                } else {
+                    0
+                };
+                if step != 0 {
+                    let cur = match self.selected {
+                        Some(i) => i as i64,
+                        None => -1 - step,
+                    };
+                    let next = (cur + step).clamp(0, rows as i64 - 1) as usize;
+                    self.selected = Some(next);
+                    scroll_to = Some(next);
+                }
+            }
+            let mut builder = TableBuilder::new(ui)
                 .striped(true)
                 .resizable(true)
                 .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
@@ -799,7 +819,11 @@ impl eframe::App for App {
                 .column(Column::initial(72.0).at_least(60.0))
                 .column(Column::initial(92.0).at_least(72.0))
                 .column(Column::initial(190.0).at_least(110.0))
-                .column(Column::remainder().at_least(200.0))
+                .column(Column::remainder().at_least(200.0));
+            if let Some(row) = scroll_to {
+                builder = builder.scroll_to_row(row, Some(egui::Align::Center));
+            }
+            builder
                 .header(22.0, |mut head| {
                     for title in header {
                         head.col(|ui| {
