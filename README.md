@@ -10,15 +10,17 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 
 | 目录 | 语言 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.3，可用** | 完整实现：19 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
-| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | **v1.0.6，可用** | 1:1 重写：19 个数据源（含通用应用 MRU 扫描）、14 条告警、egui 图形界面 + CLI、中英双语，单文件 exe（含图标与版本资源） |
+| [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.6，可用** | 完整实现：19 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
+| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | **v1.1.8，可用** | 1:1 重写：19 个数据源（含通用应用 MRU 扫描）、14 条告警、egui 图形界面 + CLI、中英双语，单文件 exe（含图标与版本资源）；虚拟机 / 远程桌面可走软件渲染 |
 
 ## 能力概览（两版一致）
 
 - **19 个数据源**：UserAssist、最近文档、资源管理器 MRU、跳转列表、浏览器历史（Chrome / Edge / Firefox，含无痕会话入库残留）、下载目录、回收站、ShellBags、活动时间线（ActivitiesCache）、事件日志、计划任务、已安装程序、驱动安装、系统维护、USB 存储设备、Prefetch、BAM、PowerShell 脚本历史、应用最近文件（通用 MRU 扫描：Office / WPS / MMC 等把文件路径写进注册表的软件）。
 - **14 条告警规则**：无痕浏览、深夜活动、U 盘接入、驱动安装、软件卸载、可疑脚本等，按高危 / 注意 / 提示分级。
-- **「打开文件」怎么判定**：来源里凡是「文档/文件夹访问、最近打开列表、Office 最近文件、打开/保存对话框、跳转列表项目、手动输入路径、应用最近文件」这七类行为都归到「打开文件」视图；双击打开文档靠 Recent 目录的 .lnk，经「打开」对话框打开的文件靠 `ComDlg32\OpenSavePidlMRU\<扩展名>`（每个扩展名只保留最近一次）。若系统设置里关掉了「显示最近使用的文件」（`Start_TrackDocs=0`），Windows 本身就不再写这些痕迹，台账会直接注明原因。\n- **逐条时间精度标注**：每条记录都注明时间是"精确到秒""近似（注册表键最后写入）""近似（跳转列表容器最后写入）"还是"仅日期"，不把不可靠的时间伪装成精确时间。
+- **「打开文件」怎么判定**：来源里凡是「文档/文件夹访问、最近打开列表、Office 最近文件、打开/保存对话框、跳转列表项目、手动输入路径、应用最近文件」这七类行为都归到「打开文件」视图；双击打开文档靠 Recent 目录的 .lnk，经「打开」对话框打开的文件靠 `ComDlg32\OpenSavePidlMRU\<扩展名>`（每个扩展名只保留最近一次）。若系统设置里关掉了「显示最近使用的文件」（`Start_TrackDocs=0`），Windows 本身就不再写这些痕迹，台账会直接注明原因。
+- **逐条时间精度标注**：每条记录都注明时间是"精确到秒""近似（注册表键最后写入）""近似（跳转列表容器最后写入）"还是"仅日期"，不把不可靠的时间伪装成精确时间。
 - **界面**：来源树 + 六列表格 + 字段级详情面板 + 可下钻的时间轴直方图 + 深色模式 + 中英双语切换。
+- **无显卡环境也能开**：虚拟机、远程桌面里只有"微软基本显示适配器"（OpenGL 1.1）时，Rust 版会自动改用随包的 Mesa llvmpipe 软件渲染，不会双击闪退。
 - **导出**：CSV / JSON，以及可直接读的文本报告；命令行支持 `--days / --source / --kind / --view / --grep / --lang` 等过滤。
 
 ![Rust 版界面](LastActivityRS/shot_rs_final.png)
@@ -40,7 +42,14 @@ git tag v1.0.1
 git push origin v1.0.1
 ```
 
-Release 附件：`LastActivity.exe`（Python 版）、`LastActivityRS.exe`（Rust 全功能版）。
+Release 附件（以 `v1.1.8` 为例）：
+
+| 附件 | 说明 |
+| --- | --- |
+| `LastActivity.exe` + `.sha256` | Python 版（0.9.6），单文件 |
+| `LastActivityRS.exe` + `.sha256` | Rust 版（1.1.8），单文件，普通机器直接用 |
+| `LastActivityRS-1.1.8-VM-mesa.zip` | Rust 版虚拟机 / 远程桌面包：exe + `mesa\` 软件 OpenGL，解压即用（Mesa 二进制只随这个包和 `vm-mesa` 分支提供，不进 `main`） |
+
 日常构建产物在 **Actions → 对应运行 → Artifacts** 下载，不需要自己配 Windows 打包机。
 
 ## 快速开始
@@ -61,7 +70,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed `
   --name LastActivity --icon app.ico --version-file version_info.txt run.py
 ```
 
-Rust 版（v1.0.6，单文件、无运行时不依赖）：
+Rust 版（v1.1.8，单文件、无运行时不依赖）：
 
 ```powershell
 cd LastActivityRS
