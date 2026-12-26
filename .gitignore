@@ -27,3 +27,8 @@ desktop.ini
 
 # 本地辅助脚本（图标转换、截图取证）
 **/_*.ps1
+
+# Mesa 软件 OpenGL（第三方二进制，61MB）：只放在 vm-mesa 分支，main 分支不含
+
+# 打包产物（随 Release 附件分发）
+LastActivityRS-*-*.zip

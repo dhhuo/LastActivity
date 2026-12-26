@@ -337,6 +337,23 @@ pub fn hint(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).size(11.5).color(p().text_dim));
 }
 
+/// 剩余宽度够才画的提示文字。
+/// 窄窗口（小屏 + 高 DPI 缩放）下右对齐的说明会压到左边胶囊上，
+/// 所以先量宽度，放不下就整条不画，宁可少一句提示也不叠字。
+pub fn hint_if_fits(ui: &mut Ui, text: &str) -> bool {
+    let font = egui::FontId::proportional(11.5);
+    let need = ui.fonts(|f| {
+        f.layout_no_wrap(text.to_owned(), font, Color32::WHITE)
+            .size()
+            .x
+    });
+    if ui.available_width() < need + 10.0 {
+        return false;
+    }
+    hint(ui, text);
+    true
+}
+
 /// 彩色圆点：类别标记。
 pub fn dot(ui: &mut Ui, color: Color32, size: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
