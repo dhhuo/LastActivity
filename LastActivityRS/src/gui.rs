@@ -419,39 +419,8 @@ impl eframe::App for App {
                 }
                 ui.horizontal_centered(|ui| {
                     let pal = theme::p();
-                    let (mark, _) =
-                        ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
-                    ui.painter()
-                        .rect_filled(mark, egui::Rounding::same(11.0), pal.accent);
-                    ui.painter().text(
-                        mark.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "LA",
-                        egui::FontId::proportional(14.0),
-                        egui::Color32::WHITE,
-                    );
-                    ui.add_space(4.0);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                egui::RichText::new("LastActivity")
-                                    .size(19.0)
-                                    .strong()
-                                    .color(pal.text),
-                            );
-                            theme::pill(ui, &format!("v{}", crate::VERSION), pal.accent);
-                        });
-                        ui.label(
-                            egui::RichText::new(t(
-                                "本机活动汇总 · 多数据源取证",
-                                "Local activity forensics · multi-source",
-                            ))
-                            .size(11.0)
-                            .color(pal.text_faint),
-                        );
-                    });
-
+                    // 先排右侧按钮组，占掉它需要的宽度，剩下的才给左边品牌区；
+                    // 这样窗口窄的时候是标题让位，而不是两组东西叠在一起。
                     ui.with_layout(
                         egui::Layout::right_to_left(egui::Align::Center),
                         |ui| {
@@ -506,6 +475,85 @@ impl eframe::App for App {
                                         .color(theme::p().amber),
                                 );
                             }
+
+                            // ---------------------------------- 左侧品牌区
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    let (mark, _) = ui.allocate_exact_size(
+                                        egui::vec2(34.0, 34.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    ui.painter().rect_filled(
+                                        mark,
+                                        egui::Rounding::same(11.0),
+                                        pal.accent,
+                                    );
+                                    ui.painter().text(
+                                        mark.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        "LA",
+                                        egui::FontId::proportional(14.0),
+                                        egui::Color32::WHITE,
+                                    );
+                                    ui.add_space(6.0);
+
+                                    let room = ui.available_width();
+                                    let title_w = ui
+                                        .fonts(|f| {
+                                            f.layout_no_wrap(
+                                                "LastActivity".to_owned(),
+                                                egui::FontId::proportional(19.0),
+                                                egui::Color32::WHITE,
+                                            )
+                                            .size()
+                                            .x
+                                        });
+                                    if room > title_w + 74.0 {
+                                        let sub_w = ui
+                                            .fonts(|f| {
+                                                f.layout_no_wrap(
+                                                    t(
+                                                        "本机活动汇总 · 多数据源取证",
+                                                        "Local activity forensics · multi-source",
+                                                    )
+                                                    .to_string(),
+                                                    egui::FontId::proportional(11.0),
+                                                    egui::Color32::WHITE,
+                                                )
+                                                .size()
+                                                .x
+                                            });
+                                        ui.vertical(|ui| {
+                                            ui.spacing_mut().item_spacing.y = 2.0;
+                                            ui.horizontal(|ui| {
+                                                ui.label(
+                                                    egui::RichText::new("LastActivity")
+                                                        .size(19.0)
+                                                        .strong()
+                                                        .color(pal.text),
+                                                );
+                                                theme::pill(
+                                                    ui,
+                                                    &format!("v{}", crate::VERSION),
+                                                    pal.accent,
+                                                );
+                                            });
+                                            // 副标题放不下就只留主标题，绝不压到按钮上
+                                            if room > sub_w.max(title_w) + 24.0 && sub_w > 0.0 {
+                                                ui.label(
+                                                    egui::RichText::new(t(
+                                                        "本机活动汇总 · 多数据源取证",
+                                                        "Local activity forensics · multi-source",
+                                                    ))
+                                                    .size(11.0)
+                                                    .color(pal.text_faint),
+                                                );
+                                            }
+                                        });
+                                    }
+                                },
+                            );
                         },
                     );
                 });
@@ -671,14 +719,14 @@ impl eframe::App for App {
                                     self.dirty = true;
                                 }
                             }
-                            theme::hint(
+                            let counted = theme::hint_if_fits(
                                 ui,
-                                &format!(
-                                    "{} {}",
-                                    self.visible.len(),
-                                    t("条命中", "matches")
-                                ),
+                                &format!("{} {}", self.visible.len(), t("条命中", "matches")),
                             );
+                            if !counted {
+                                // 实在放不下就只留数字，不溢出到窗口外
+                                theme::hint_if_fits(ui, &self.visible.len().to_string());
+                            }
                         },
                     );
                 });
@@ -690,7 +738,7 @@ impl eframe::App for App {
             .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(10.0, 0.0)))
             .show(ctx, |ui| {
                 theme::card(ui, |ui| {
-                ui.horizontal_centered(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     for chip in [
                         Chip::All,
                         Chip::Run,
@@ -707,11 +755,10 @@ impl eframe::App for App {
                             self.dirty = true;
                         }
                     }
-                    ui.add_space(6.0);
                     ui.with_layout(
                         egui::Layout::right_to_left(egui::Align::Center),
                         |ui| {
-                            theme::hint(
+                            theme::hint_if_fits(
                                 ui,
                                 t(
                                     "快捷键：↑ ↓ 逐条查看 · 点列头可拖拽调宽",
@@ -1470,19 +1517,164 @@ fn window_resize(ctx: &egui::Context) {
     }
 }
 
-pub fn run(initial: ScanResult) -> eframe::Result<()> {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1360.0, 860.0])
-            .with_min_inner_size([1040.0, 660.0])
-            .with_transparent(true)
-            .with_decorations(false)
-            .with_title("LastActivity"),
-        ..Default::default()
+/// 把启动信息写到 %LOCALAPPDATA%\LastActivityRS\startup.log，方便在
+/// 虚拟机/没有控制台的机器上排查“双击没反应”。
+pub fn startup_log(msg: &str) {
+    let Ok(base) = std::env::var("LOCALAPPDATA") else {
+        return;
     };
-    eframe::run_native(
-        "LastActivity",
-        options,
-        Box::new(move |cc| Ok(Box::new(App::new(cc, initial)))),
-    )
+    let dir = std::path::Path::new(&base).join("LastActivityRS");
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("startup.log"))
+    {
+        use std::io::Write;
+        let _ = writeln!(
+            f,
+            "[{}] {}",
+            chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+            msg
+        );
+    }
+}
+
+/// 选渲染后端：正常显卡用 glow(OpenGL)；虚拟机/远程桌面里只有
+/// OpenGL 1.1 软件实现时改成 wgpu(DX12/WARP)，否则界面根本起不来。
+fn renderer_plan() -> Vec<eframe::Renderer> {
+    if let Ok(forced) = std::env::var("LASTACTIVITY_RENDERER") {
+        let f = forced.trim().to_ascii_lowercase();
+        if f == "wgpu" {
+            startup_log("渲染后端：wgpu（环境变量指定）");
+            return vec![eframe::Renderer::Wgpu];
+        }
+        if f == "glow" {
+            startup_log("渲染后端：glow（环境变量指定）");
+            return vec![eframe::Renderer::Glow];
+        }
+    }
+    match crate::glprobe::major_version() {
+        Some(v) if v >= 2 => {
+            startup_log(&format!("探测到 OpenGL {v}.x，使用 glow"));
+            vec![eframe::Renderer::Glow, eframe::Renderer::Wgpu]
+        }
+        Some(v) => {
+            startup_log(&format!("只探测到 OpenGL {v}.x（软件实现），改用 wgpu"));
+            vec![eframe::Renderer::Wgpu]
+        }
+        None => {
+            startup_log("没能创建 OpenGL 上下文，先试 glow 再退到 wgpu");
+            vec![eframe::Renderer::Glow, eframe::Renderer::Wgpu]
+        }
+    }
+}
+
+/// 所有后端都失败时弹个框，避免“双击没反应、什么提示都没有”。
+fn fatal_dialog(msg: &str) {
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |s: &str| -> Vec<u16> {
+        std::ffi::OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    };
+    let text = wide(msg);
+    let title = wide("LastActivity 启动失败");
+    unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            windows_sys::Win32::UI::WindowsAndMessaging::MB_OK
+                | windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONERROR,
+        );
+    }
+}
+
+/// 虚拟机 / 远程桌面里只有 OpenGL 1.1 软件实现（微软 GDI Generic），glow 起不来、
+/// wgpu 又拿不到可呈现的适配器。这时如果 exe 旁边带了 `mesa\opengl32.dll`
+/// （Mesa llvmpipe，纯软件 OpenGL），就把自己复制进 mesa 目录再拉起：
+/// 进程启动时加载器会优先用同目录的 opengl32.dll，于是拿到软件 OpenGL 4.x，
+/// glow 能正常出界面。成功则返回 true，调用方随即退出本进程。
+fn relaunch_with_mesa() -> bool {
+    if std::env::var_os("LASTACTIVITY_MESA_CHILD").is_some() {
+        return false; // 已经是 Mesa 子进程，别递归
+    }
+    if matches!(crate::glprobe::major_version(), Some(v) if v >= 2) {
+        return false; // 本机有硬件 OpenGL，用不上
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let Some(dir) = exe.parent() else {
+        return false;
+    };
+    let mesa = dir.join("mesa");
+    if !mesa.join("opengl32.dll").is_file() {
+        return false;
+    }
+    let Some(name) = exe.file_name() else {
+        return false;
+    };
+    let child = mesa.join(name);
+    let need_copy = match (std::fs::metadata(&child), std::fs::metadata(&exe)) {
+        (Ok(c), Ok(e)) => c.len() != e.len(),
+        _ => true,
+    };
+    if need_copy && std::fs::copy(&exe, &child).is_err() {
+        startup_log("复制自身到 mesa 目录失败，无法启用软件渲染");
+        return false;
+    }
+    startup_log("只有软件 OpenGL，改用随包的 Mesa(llvmpipe) 软件渲染重启");
+    std::process::Command::new(&child)
+        .arg("--gui")
+        .env("LASTACTIVITY_MESA_CHILD", "1")
+        .spawn()
+        .is_ok()
+}
+
+pub fn run(initial: ScanResult) -> eframe::Result<()> {
+    if std::env::var("LASTACTIVITY_RENDERER").is_err() && relaunch_with_mesa() {
+        return Ok(());
+    }
+    let plan = renderer_plan();
+    let mut pending = Some(initial);
+    let mut last_err: Option<eframe::Error> = None;
+    let mut failures: Vec<String> = Vec::new();
+    for renderer in plan {
+        let scan = match pending.take() {
+            Some(s) => s,
+            None => crate::engine::scan(0),
+        };
+        let options = eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_inner_size([1360.0, 860.0])
+                .with_min_inner_size([900.0, 600.0])
+                .with_transparent(true)
+                .with_decorations(false)
+                .with_title("LastActivity"),
+            renderer,
+            ..Default::default()
+        };
+        startup_log(&format!("启动界面：renderer={renderer:?}"));
+        match eframe::run_native(
+            "LastActivity",
+            options,
+            Box::new(move |cc| Ok(Box::new(App::new(cc, scan)))),
+        ) {
+            Ok(()) => return Ok(()),
+            Err(err) => {
+                startup_log(&format!("renderer={renderer:?} 启动失败：{err}"));
+                failures.push(format!("{renderer:?}: {err}"));
+                last_err = Some(err);
+            }
+        }
+    }
+    let err = last_err.expect("至少尝试过一个渲染后端");
+    fatal_dialog(&format!(
+        "界面没能启动，已依次尝试：\n\n{}\n\n详细记录：%LOCALAPPDATA%\\LastActivityRS\\startup.log",
+        failures.join("\n\n")
+    ));
+    Err(err)
 }

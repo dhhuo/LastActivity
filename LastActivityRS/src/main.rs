@@ -6,6 +6,7 @@ mod collectors;
 mod engine;
 mod export;
 mod glass;
+mod glprobe;
 mod gui;
 mod i18n;
 mod lnk;
@@ -20,7 +21,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use std::path::PathBuf;
 
-pub const VERSION: &str = "1.1.4";
+pub const VERSION: &str = "1.1.8";
 pub const AUTHOR: &str = "墨云";
 
 #[derive(Parser, Debug)]
