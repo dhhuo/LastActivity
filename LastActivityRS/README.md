@@ -3,9 +3,24 @@
 NirSoft LastActivityView 式的**本机活动汇总 / 取证**工具，Rust + egui 实现，与 Python 版（`..\LastActivity`）数据语义一致。
 单文件 exe，无运行时依赖，含图形界面与命令行两套入口。
 
-- 版本：**1.1.4**（卡片流 + 白/黑双主题 + 斑马纹分行 + 按类目着色 + 筛选联动修正 + 主题按钮与深色对比度）
+- 版本：**1.1.8**（虚拟机/远程桌面可用：硬件 OpenGL 用 glow，只有软件 OpenGL 时优先用随包的 Mesa llvmpipe 软件渲染、没有 mesa 时退到 wgpu/WARP + 卡片流 + 白/黑双主题 + 斑马纹分行 + 按类目着色 + 筛选联动修正 + 主题按钮与深色对比度 + 窄窗口自适应、不再叠字）
 - 构建目标：`x86_64-pc-windows-gnu`
 - 数据源：**19 个**；告警规则：**14 条**；界面：中文 / English
+
+## 虚拟机 / 远程桌面（无显卡）怎么跑
+
+普通机器直接双击 exe 即可（硬件 OpenGL 走显卡）。虚拟机、远程桌面这类只有"微软基本显示适配器"
+（OpenGL 1.1）的环境，用随手带软件渲染的那一份：
+
+1. 取 Release 附件 `LastActivityRS-<版本>-VM-mesa.zip`，解压到任意可写目录；
+2. 确认 `LastActivityRS.exe` 与 `mesa\` 目录**同级**（`mesa\` 内含 `opengl32.dll`、`libgallium_wgl.dll`、`dxil.dll`）；
+3. 双击 exe。启动时探测 OpenGL：硬件 ≥ 2.0 走显卡；只有 1.x 时程序把自己复制进 `mesa\` 再拉起，
+   用 Mesa llvmpipe 纯软件渲染出界面（CPU 渲染，首帧与拖动比显卡慢一点属正常）。
+
+`mesa\` 里的二进制是本仓库 `vm-mesa` 分支自带的三方文件（Mesa 26.3.3，来源见 `mesa/README.md`），
+`main` 分支不含这些二进制。没有 `mesa\` 目录时，程序退到 wgpu(DX12/WARP)；全都起不来会弹错误框写明原因，
+并在 `%LOCALAPPDATA%\LastActivityRS\startup.log` 逐条记录。强制指定后端：`set LASTACTIVITY_RENDERER=glow` 或 `wgpu`。
+
 
 ## 功能
 
@@ -25,7 +40,7 @@ NirSoft LastActivityView 式的**本机活动汇总 / 取证**工具，Rust + eg
 - 键盘：`↑` / `↓` 逐条查看，自动滚动到选中行；`Ctrl+F` 聚焦搜索
 - 明细字段：来源、分类、行为类型、主体、路径/目标、摘要、账户 SID、完整路径、注册表位置
 
-## 界面（1.1.4）
+## 界面（1.1.8）
 
 - **浅色**：白色打底，白色卡片 + 细描边 + 软阴影；**深色**：纯黑打底，卡片压在黑底上
 - 启动时跟随系统主题，标题栏右侧按钮可随时切换
@@ -72,7 +87,8 @@ winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e
 ```
 src/
 ├─ main.rs           # 入口：CLI 参数、--report / --list-sources、GUI 启动
-├─ gui.rs            # egui 界面：标题栏/工具栏/侧栏树/表格/详情/时间轴/状态栏
+├─ gui.rs            # egui 界面：标题栏/工具栏/侧栏树/表格/详情/时间轴/状态栏、渲染后端选择与启动日志
+├─ glprobe.rs        # 探测 OpenGL 主版本（隐藏窗口 + WGL），决定走显卡还是软件渲染
 ├─ theme.rs          # 双调色板（LIGHT / DARK）、卡片与控件绘制、背景渐变
 ├─ glass.rs          # Windows 亚克力 / Mica 模糊（DWM，最佳努力降级）
 ├─ model.rs          # Event / SourceReport / ScanResult，分类与精度文案
@@ -86,4 +102,7 @@ src/
 ├─ ps.rs             # PowerShell 调用（事件日志 / Reliability）
 ├─ util.rs           # FILETIME/Unix → 本地时间、plausibility、ROT13、路径
 └─ collectors/       # 各数据源采集器（19 个）
+
+vendor/egui-wgpu/    # 本地补丁版 egui-wgpu 0.29：拿不到硬件适配器时允许 WARP 软件渲染
+mesa/                # 虚拟机/远程桌面用的 Mesa llvmpipe 软件 OpenGL（二进制只在 vm-mesa 分支）
 ```
