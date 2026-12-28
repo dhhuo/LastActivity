@@ -77,14 +77,15 @@ pub struct App {
 impl App {
     fn new(cc: &eframe::CreationContext<'_>, initial: ScanResult) -> Self {
         install_fonts(&cc.egui_ctx);
-        // 跟随系统：浅色系统用白底玻璃，深色系统用黑底玻璃
-        // 跟随系统；也可用 LASTACTIVITY_THEME=light|dark 强制指定
-        let dark = match std::env::var("LASTACTIVITY_THEME").ok().as_deref() {
-            Some("dark") => true,
-            Some("light") => false,
-            _ => !matches!(cc.egui_ctx.system_theme(), Some(egui::Theme::Light)),
+        // 跟随系统：优先读注册表 AppsUseLightTheme（egui 的 system_theme 首帧常为 None，
+        // 以前会因此落到深色）；读不到才退回 egui 的判断。LASTACTIVITY_THEME 可强制钉死。
+        let fallback_dark = !matches!(cc.egui_ctx.system_theme(), Some(egui::Theme::Light));
+        let mode = match std::env::var("LASTACTIVITY_THEME").ok().as_deref() {
+            Some("dark") => theme::Mode::Dark,
+            Some("light") => theme::Mode::Light,
+            _ => theme::Mode::Auto,
         };
-        theme::set_dark(dark);
+        theme::apply_mode(mode, fallback_dark);
         theme::apply(&cc.egui_ctx);
 
         let mut app = Self {
@@ -384,6 +385,13 @@ impl eframe::App for App {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         crate::glass::enable(theme::is_dark());
+        // 跟随系统模式下，系统改了深浅色会自动跟上（约 2 秒复查一次）
+        if theme::mode() == theme::Mode::Auto {
+            if theme::sync_system() {
+                crate::glass::enable(theme::is_dark());
+            }
+            ctx.request_repaint_after(std::time::Duration::from_secs(2));
+        }
         // eframe 会按系统主题重置 visuals，每帧重申一次自己的样式
         theme::apply(ctx);
         window_resize(ctx);
@@ -431,19 +439,25 @@ impl eframe::App for App {
                                 i18n::toggle();
                                 self.status.clear();
                             }
-                            let theme_label = if theme::is_dark() {
-                                t("浅色", "Light")
-                            } else {
-                                t("深色", "Dark")
+                            let theme_label = match theme::mode() {
+                                theme::Mode::Auto => t("跟随系统", "System"),
+                                theme::Mode::Dark => t("深色", "Dark"),
+                                theme::Mode::Light => t("浅色", "Light"),
                             };
                             if theme::soft_button(ui, theme_label)
                                 .on_hover_text(t(
-                                    "切换深色 / 浅色玻璃",
-                                    "Toggle dark / light glass",
+                                    "主题：跟随系统 / 深色 / 浅色（点击循环）",
+                                    "Theme: system / dark / light (click to cycle)",
                                 ))
                                 .clicked()
                             {
-                                theme::set_dark(!theme::is_dark());
+                                let next = match theme::mode() {
+                                    theme::Mode::Auto => theme::Mode::Dark,
+                                    theme::Mode::Dark => theme::Mode::Light,
+                                    theme::Mode::Light => theme::Mode::Auto,
+                                };
+                                theme::apply_mode(next, theme::is_dark());
+                                crate::glass::enable(theme::is_dark());
                                 theme::apply(ctx);
                             }
                             if theme::primary_button(ui, t("重新扫描", "Rescan"))

@@ -21,7 +21,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use std::path::PathBuf;
 
-pub const VERSION: &str = "1.1.8";
+pub const VERSION: &str = "1.1.9";
 pub const AUTHOR: &str = "墨云";
 
 #[derive(Parser, Debug)]

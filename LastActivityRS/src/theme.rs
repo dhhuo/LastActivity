@@ -5,7 +5,7 @@
 //!
 //! 真正的背景虚化由 `glass.rs` 向系统申请；这里负责渐变、卡片、圆角与光影。
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use eframe::egui::{self, Color32, Frame, Margin, Response, RichText, Rounding, Stroke, Ui};
 
@@ -130,12 +130,70 @@ pub static DARK: Palette = Palette {
 
 static IS_DARK: AtomicBool = AtomicBool::new(false);
 
+/// 主题模式：跟随系统 / 深色 / 浅色（与 Python 版一致的三态）
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Auto = 0,
+    Dark = 1,
+    Light = 2,
+}
+
+static MODE: AtomicU8 = AtomicU8::new(Mode::Auto as u8);
+
 pub fn is_dark() -> bool {
     IS_DARK.load(Ordering::Relaxed)
 }
 
 pub fn set_dark(dark: bool) {
     IS_DARK.store(dark, Ordering::Relaxed);
+}
+
+pub fn mode() -> Mode {
+    match MODE.load(Ordering::Relaxed) {
+        1 => Mode::Dark,
+        2 => Mode::Light,
+        _ => Mode::Auto,
+    }
+}
+
+/// 读系统「应用模式」：AppsUseLightTheme = 0 为深色；读不到返回 None（交给调用方兜底）
+pub fn system_dark() -> Option<bool> {
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
+    let hkcu = winreg::RegKey::predef(HKEY_CURRENT_USER);
+    let key = hkcu
+        .open_subkey_with_flags(
+            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            KEY_READ,
+        )
+        .ok()?;
+    let light: u32 = key.get_value("AppsUseLightTheme").ok()?;
+    Some(light == 0)
+}
+
+/// 设模式并立即解算：auto 按系统值，读不到用 fallback_dark
+pub fn apply_mode(m: Mode, fallback_dark: bool) {
+    MODE.store(m as u8, Ordering::Relaxed);
+    let dark = match m {
+        Mode::Dark => true,
+        Mode::Light => false,
+        Mode::Auto => system_dark().unwrap_or(fallback_dark),
+    };
+    set_dark(dark);
+}
+
+/// auto 模式下系统值变了就同步过来，返回是否发生切换
+pub fn sync_system() -> bool {
+    if mode() != Mode::Auto {
+        return false;
+    }
+    match system_dark() {
+        Some(dark) if dark != is_dark() => {
+            set_dark(dark);
+            true
+        }
+        _ => false,
+    }
 }
 
 /// 当前调色板。所有组件都从这里取色，切换主题即时生效。

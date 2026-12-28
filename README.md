@@ -11,7 +11,7 @@ Windows 本机活动取证与汇总工具，把散落在注册表、文件系统
 | 目录 | 语言 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | [`LastActivity/`](LastActivity/) | Python 3.12 + tkinter | **v0.9.6，可用** | 完整实现：19 个数据源、14 条告警规则、图形界面 + CLI，可打包为单文件 exe |
-| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | **v1.1.8，可用** | 1:1 重写：19 个数据源（含通用应用 MRU 扫描）、14 条告警、egui 图形界面 + CLI、中英双语，单文件 exe（含图标与版本资源）；虚拟机 / 远程桌面可走软件渲染 |
+| [`LastActivityRS/`](LastActivityRS/) | Rust 2021 | **v1.1.9，可用** | 1:1 重写：19 个数据源（含通用应用 MRU 扫描）、14 条告警、egui 图形界面 + CLI、中英双语，单文件 exe（含图标与版本资源）；虚拟机 / 远程桌面可走软件渲染 |
 
 ## 能力概览（两版一致）
 
@@ -42,13 +42,13 @@ git tag v1.0.1
 git push origin v1.0.1
 ```
 
-Release 附件（以 `v1.1.8` 为例）：
+Release 附件（以 `v1.1.9` 为例）：
 
 | 附件 | 说明 |
 | --- | --- |
 | `LastActivity.exe` + `.sha256` | Python 版（0.9.6），单文件 |
-| `LastActivityRS.exe` + `.sha256` | Rust 版（1.1.8），单文件，普通机器直接用 |
-| `LastActivityRS-1.1.8-VM-mesa.zip` | Rust 版虚拟机 / 远程桌面包：exe + `mesa\` 软件 OpenGL，解压即用（Mesa 二进制只随这个包和 `vm-mesa` 分支提供，不进 `main`） |
+| `LastActivityRS.exe` + `.sha256` | Rust 版（1.1.9），单文件，普通机器直接用（主题默认跟随系统） |
+| `LastActivityRS-<版本>-VM-mesa.zip` | Rust 版虚拟机 / 远程桌面包（按需打包）：exe + `mesa\` 软件 OpenGL，解压即用（Mesa 二进制只随这个包和 `vm-mesa` 分支提供，不进 `main`） |
 
 日常构建产物在 **Actions → 对应运行 → Artifacts** 下载，不需要自己配 Windows 打包机。
 
@@ -70,7 +70,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed `
   --name LastActivity --icon app.ico --version-file version_info.txt run.py
 ```
 
-Rust 版（v1.1.8，单文件、无运行时不依赖）：
+Rust 版（v1.1.9，单文件、无运行时不依赖）：
 
 ```powershell
 cd LastActivityRS
